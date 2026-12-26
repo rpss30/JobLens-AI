@@ -22,6 +22,10 @@ django_ops.sqlite3
 .claude/
 CLAUDE.md
 AGENTS.md
+PLAN.md
+
+# Personal study notes, not repository documentation
+docs/how-it-works.md
 
 # Next.js frontend build artifacts
 frontend/.next/

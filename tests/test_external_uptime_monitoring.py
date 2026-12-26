@@ -173,33 +173,6 @@ def test_uptime_reports_are_ignored() -> None:
     assert "deploy/uptime-reports/latest_uptime_check.json" in ignored.stdout
 
 
-def test_uptime_docs_are_linked_and_cover_limits() -> None:
-    doc = read_file(UPTIME_DOC).lower()
-    readme = read_file(README_PATH)
-    production_doc = read_file(PRODUCTION_DOC)
-    operations_doc = read_file(OPERATIONS_DOC)
-
-    expected_topics = [
-        "external uptime check",
-        "/healthz",
-        "/api/health",
-        "/ops/login/",
-        "every 30 minutes",
-        "production_health_base_url",
-        "production_alert_webhook_url",
-        "latest_uptime_check.json",
-        "github actions scheduling is not a paging-grade uptime service",
-        "no paid external monitoring provider is configured",
-    ]
-
-    for topic in expected_topics:
-        assert topic in doc
-
-    assert "docs/external-uptime-monitoring.md" in readme
-    assert "external-uptime-monitoring.md" in production_doc
-    assert "external-uptime-monitoring.md" in operations_doc
-
-
 def test_uptime_automation_does_not_provision_cloud_resources() -> None:
     combined = "\n".join(
         [

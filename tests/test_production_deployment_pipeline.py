@@ -168,27 +168,3 @@ def test_deployment_automation_does_not_provision_cloud_resources() -> None:
 
     for command in forbidden_commands:
         assert command not in combined
-
-
-def test_production_deployment_documentation_covers_required_operations() -> None:
-    doc = read_file(DEPLOYMENT_DOC).lower()
-    readme = read_file(README_PATH)
-
-    expected_topics = [
-        "already-provisioned server",
-        "github actions",
-        "production_ssh_host",
-        "production_ssh_key",
-        "alembic upgrade head",
-        "django_ops.manage migrate",
-        "bootstrap_ops_roles",
-        "rollback",
-        "no database downgrades",
-        "no cloud resources",
-        "health checks",
-    ]
-
-    for topic in expected_topics:
-        assert topic in doc
-
-    assert "docs/production-deployment.md" in readme

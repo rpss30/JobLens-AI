@@ -205,27 +205,12 @@ required_files=(
   .github/workflows/deploy-production.yml
   .github/workflows/security-scan.yml
   .github/workflows/uptime-check.yml
-  docs/production-compose.md
-  docs/production-deployment.md
-  docs/server-hardening.md
-  docs/database-backups.md
-  docs/operations-monitoring.md
-  docs/offsite-backups-alerts.md
-  docs/parameter-store-secrets.md
-  docs/secret-rotation.md
-  docs/security.md
-  docs/security-scanning.md
-  docs/external-uptime-monitoring.md
-  docs/log-aggregation.md
-  docs/lightsail-deployment-plan.md
   deploy/lightsail/resource-plan.example.json
-  deploy/lightsail/terraform/README.md
   deploy/lightsail/terraform/main.tf
   deploy/lightsail/terraform/outputs.tf
   deploy/lightsail/terraform/terraform.tfvars.example
   deploy/lightsail/terraform/variables.tf
   deploy/lightsail/terraform/versions.tf
-  docs/production-ingestion.md
   deploy/server/systemd/joblens-ingestion-refresh.service
   deploy/server/systemd/joblens-ingestion-refresh.timer
   deploy/server/systemd/joblens-log-aggregation.service

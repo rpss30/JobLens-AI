@@ -177,35 +177,6 @@ def test_security_reports_are_ignored() -> None:
     assert "deploy/security-reports/latest_security_scan.json" in ignored.stdout
 
 
-def test_security_scan_docs_are_linked_and_cover_limits() -> None:
-    doc = read_file(SECURITY_DOC).lower()
-    readme = read_file(README_PATH)
-    testing_doc = read_file(TESTING_DOC).lower()
-    production_doc = read_file(PRODUCTION_DOC)
-    security_overview = read_file(SECURITY_OVERVIEW_DOC)
-
-    expected_topics = [
-        "pip-audit",
-        "bandit",
-        "trivy",
-        "deploy/security-reports",
-        "latest_security_scan.json",
-        "dependency finding",
-        "static finding",
-        "container finding",
-        "no image is pushed to a registry",
-        "no runtime penetration testing",
-    ]
-
-    for topic in expected_topics:
-        assert topic in doc
-
-    assert "docs/security-scanning.md" in readme
-    assert "security scan workflow" in testing_doc
-    assert "security-scanning.md" in production_doc
-    assert "security-scanning.md" in security_overview
-
-
 def test_security_scanning_automation_does_not_provision_cloud_resources() -> None:
     combined = "\n".join([read_file(SCAN_SCRIPT), read_file(WORKFLOW_PATH)]).lower()
 

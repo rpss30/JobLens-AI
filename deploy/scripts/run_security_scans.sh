@@ -102,9 +102,29 @@ run_pip_audit() {
     return 1
   fi
 
+  # Advisories with no released fix. There is nothing to upgrade to, so the
+  # choice is a permanently failing scan or a narrow, named exception. Each
+  # entry must say why it cannot be fixed, and must be removed as soon as the
+  # upstream project ships a version that closes it.
+  #
+  # CVE-2026-137940 (pillow): ImageMath guards integer divide and modulo
+  # against a zero divisor but not against INT32_MIN / -1, which overflows.
+  # Unfixed as of pillow 13.0.0, the current release. JobLens only passes
+  # pillow images it generated itself, by way of reportlab, so no attacker
+  # controls the operands.
+  local unfixable_advisories=(
+    CVE-2026-137940
+  )
+
+  local ignore_args=()
+  for advisory in "${unfixable_advisories[@]}"; do
+    ignore_args+=(--ignore-vuln "${advisory}")
+  done
+
   "${PIP_AUDIT_BIN}" \
     -r "${REQUIREMENTS_FILE}" \
     --progress-spinner off \
+    "${ignore_args[@]}" \
     --format json \
     --output "${SECURITY_SCAN_REPORT_DIR}/pip-audit.json" || scanner_exit=$?
 

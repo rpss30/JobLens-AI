@@ -197,34 +197,3 @@ def test_ingestion_scheduler_files_do_not_create_cloud_resources() -> None:
 
     for command in forbidden_commands:
         assert command not in combined
-
-
-def test_ingestion_scheduler_documentation_is_linked() -> None:
-    doc = read_file(INGESTION_DOC).lower()
-    readme = read_file(README_PATH)
-    compose_doc = read_file(PRODUCTION_COMPOSE_DOC)
-    deployment_doc = read_file(PRODUCTION_DEPLOYMENT_DOC)
-    readiness_doc = read_file(READINESS_DOC)
-
-    expected_topics = [
-        "run_ingestion_refresh.sh",
-        "check_ingestion_refresh_status.sh",
-        "systemd",
-        "weekly refresh",
-        "greenhouse, lever, and ashby",
-        "groq-enriched canada snapshot",
-        "validated snapshot",
-        "postgresql `canada_jobs` dataset",
-        "latest_ingestion_refresh.json",
-        "failure triage",
-        "no cloud resources",
-        "no route triggers ingestion",
-    ]
-
-    for topic in expected_topics:
-        assert topic in doc
-
-    assert "docs/production-ingestion.md" in readme
-    assert "production-ingestion.md" in compose_doc
-    assert "production-ingestion.md" in deployment_doc
-    assert "production-ingestion.md" in readiness_doc

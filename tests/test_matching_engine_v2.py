@@ -1,6 +1,6 @@
 import pandas as pd
 
-from src.dashboard.services import filter_jobs, load_processed_jobs_from_csv
+from src.analysis.job_services import filter_jobs, load_processed_jobs_from_csv
 from src.matching.match_engine import (
     build_skill_match_map,
     get_skill_similarity,

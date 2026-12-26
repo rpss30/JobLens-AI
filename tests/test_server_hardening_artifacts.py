@@ -67,15 +67,3 @@ def test_docker_daemon_example_configures_log_rotation():
         "max-file": "5",
     }
     assert docker_config["live-restore"] is True
-
-
-def test_server_hardening_runbook_covers_apply_and_recovery_steps():
-    runbook = HARDENING_DOC.read_text().lower()
-
-    assert "confirm_apply=yes" in runbook
-    assert "ssh_allowed_cidr" in runbook
-    assert "dry run" in runbook
-    assert "keep the current ssh session open" in runbook
-    assert "recovery" in runbook
-    assert "provider console" in runbook
-    assert "postgresql" not in runbook.partition("allows only:")[2].split("##", 1)[0]

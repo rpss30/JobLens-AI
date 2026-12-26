@@ -45,7 +45,7 @@ variable "blueprint_id" {
 }
 
 variable "bundle_id" {
-  description = "Lightsail bundle ID. The example maps to the 2 GB baseline in docs/lightsail-deployment-plan.md."
+  description = "Lightsail bundle ID. The example maps to the 2 GB baseline."
   type        = string
   default     = "small_3_0"
 }

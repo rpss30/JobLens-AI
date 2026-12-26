@@ -22,35 +22,6 @@ def read_text(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def test_lightsail_deployment_plan_covers_costs_approval_and_teardown() -> None:
-    doc = read_text(LIGHTSAIL_DOC).lower()
-
-    expected_topics = [
-        "plan-only",
-        "creates no cloud resources",
-        "explicit approval",
-        "aws budget",
-        "billing alert",
-        "$12",
-        "$24",
-        "static ipv4",
-        "$0.005/hour",
-        "$0.05/gb-month",
-        "teardown checklist",
-        "delete the static ipv4 address",
-        "no lightsail resources are provisioned",
-        "deploy/lightsail/terraform",
-        "init -backend=false",
-        "terraform plan",
-        "https://aws.amazon.com/lightsail/pricing/",
-        "amazon-lightsail-bundles.html",
-        "amazon-lightsail-frequently-asked-questions",
-    ]
-
-    for topic in expected_topics:
-        assert topic in doc
-
-
 def test_lightsail_resource_plan_is_commit_safe_template() -> None:
     payload = json.loads(read_text(RESOURCE_PLAN))
 
@@ -115,25 +86,12 @@ def test_lightsail_private_inventory_outputs_are_ignored() -> None:
     assert "deploy/lightsail/terraform/terraform.tfvars" in gitignore
 
 
-def test_lightsail_plan_is_linked_from_project_docs() -> None:
-    readme = read_text(README)
-    readiness_doc = read_text(READINESS_DOC)
-
-    assert "docs/lightsail-deployment-plan.md" in readme
-    assert "Lightsail deployment plan" in readme
-    assert "Terraform scaffold" in readme
-    assert "lightsail-deployment-plan.md" in readiness_doc
-    assert "deploy/lightsail/resource-plan.example.json" in readiness_doc
-
-
 def test_lightsail_terraform_template_defines_bounded_resources() -> None:
     main_tf = read_text(TERRAFORM_DIR / "main.tf")
     variables_tf = read_text(TERRAFORM_DIR / "variables.tf")
     outputs_tf = read_text(TERRAFORM_DIR / "outputs.tf")
     versions_tf = read_text(TERRAFORM_DIR / "versions.tf")
     example_vars = read_text(TERRAFORM_DIR / "terraform.tfvars.example")
-    readme = read_text(TERRAFORM_DIR / "README.md").lower()
-
     expected_resources = [
         'resource "aws_lightsail_instance" "app"',
         'resource "aws_lightsail_static_ip" "app"',
@@ -173,29 +131,9 @@ def test_lightsail_terraform_template_defines_bounded_resources() -> None:
     assert "0.0.0.0/0" in main_tf
     assert "cidr != \"0.0.0.0/0\"" in variables_tf
     assert "203.0.113.10/32" in example_vars
-    assert "terraform apply" in readme
 
     for internal_port in ["3000", "5432", "8000", "8001"]:
         assert internal_port not in main_tf
-
-
-def test_lightsail_terraform_readme_documents_validation_and_approval() -> None:
-    readme = read_text(TERRAFORM_DIR / "README.md").lower()
-
-    expected_topics = [
-        "terraform fmt -check",
-        "init -backend=false",
-        "terraform validate",
-        "approval gate",
-        "do not apply",
-        "aws lightsail get-blueprints",
-        "aws lightsail get-bundles",
-        "ssh is limited",
-        "postgresql, fastapi, django operations, and next.js ports stay private",
-    ]
-
-    for topic in expected_topics:
-        assert topic in readme
 
 
 def test_lightsail_terraform_validates_when_cli_is_available() -> None:

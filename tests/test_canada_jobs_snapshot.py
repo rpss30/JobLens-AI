@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from src.analysis.location_demand import place_label_lists_by_row
-from src.dashboard.services import (
+from src.analysis.job_services import (
     CANADA_JOBS_SNAPSHOT_PATH,
     filter_jobs,
     get_available_locations,

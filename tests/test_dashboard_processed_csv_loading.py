@@ -1,6 +1,6 @@
 import pandas as pd
 
-from src.dashboard.services import (
+from src.analysis.job_services import (
     load_processed_jobs_from_csv,
     parse_extracted_skills_value,
     prepare_processed_jobs_for_dashboard,

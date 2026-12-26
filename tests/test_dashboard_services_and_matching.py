@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 from pypdf import PdfReader
 
-from src.dashboard.services import (
+from src.analysis.job_services import (
     MAX_UPLOADED_CSV_BYTES,
     MAX_UPLOADED_CSV_ROWS,
     filter_jobs,

@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from src.dashboard.services import (
+from src.analysis.job_services import (
     GREENHOUSE_AI_DEMO_PATH,
     filter_jobs,
     get_job_match_details,

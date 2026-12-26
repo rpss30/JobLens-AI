@@ -62,7 +62,6 @@ def test_production_compose_uses_production_application_servers():
     assert "runserver" not in compose_text
     assert "--reload" not in compose_text
     assert "npm run dev" not in compose_text
-    assert "streamlit run" not in compose_text
 
 
 def test_production_compose_has_health_checks_and_persistent_database_volume():

@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from src.api.main import app
 from src.api.services import analysis_service
-from src.dashboard.services import read_uploaded_jobs_csv, validate_uploaded_jobs_csv
+from src.analysis.job_services import read_uploaded_jobs_csv, validate_uploaded_jobs_csv
 from src.ingestion.pipeline_runs import validate_job_records
 from src.resume.resume_analyzer import PRIVACY_NOTE, analyze_resume_against_jobs
 

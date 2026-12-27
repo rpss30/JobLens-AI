@@ -101,3 +101,39 @@ def test_normalize_canadian_location_does_not_pick_city_from_multi_province_role
 
     assert location is not None
     assert location.normalized_location == "Canada"
+
+
+def test_normalize_canadian_location_reads_a_missing_country_column_as_unknown():
+    """
+    Boards that publish no structured country send NaN through pandas, and
+    `NaN or ""` keeps the NaN because NaN is truthy. The country then read as
+    the literal "nan", which is not Canada, so a posting that plainly named a
+    Canadian city was discarded. Greenhouse leaves the column empty, and this
+    silently dropped 46 of 97 Canadian postings from one refresh.
+    """
+    missing = float("nan")
+
+    location = normalize_canadian_location(
+        "Kitchener, ON",
+        description="",
+        address_locality=missing,
+        address_region=missing,
+        address_country=missing,
+        is_remote=True,
+        workplace_type="Remote",
+    )
+
+    assert location is not None
+    assert location.normalized_location == "Kitchener, ON"
+
+    # An absent country must not become a free pass: a stated country that is
+    # not Canada still rejects the posting, and a city outside Canada is still
+    # rejected when the column is missing.
+    assert (
+        normalize_canadian_location(
+            "Kitchener, ON",
+            address_country="United States",
+        )
+        is None
+    )
+    assert normalize_canadian_location("Austin, TX", address_country=missing) is None

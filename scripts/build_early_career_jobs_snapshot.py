@@ -56,8 +56,17 @@ def build_processed_row(
     hydrate_descriptions: bool = True,
     min_hydrated_chars: int = 500,
     timeout_seconds: int = 5,
-) -> dict[str, object]:
-    """Return a processed early-career job row."""
+    require_hydrated_description: bool = True,
+) -> dict[str, object] | None:
+    """Return a processed early-career job row, or None to drop the posting.
+
+    The index this reads carries a one-line summary, not a job description.
+    When hydration cannot reach the posting the row used to keep that summary
+    and ship anyway, which is how 179 of 298 postings in the previous dataset
+    came to hold a placeholder reading "New-grad job listing from
+    SimplifyJobs" where a description belonged. 59% of them yielded no skills
+    at all, because there was nothing in them to read.
+    """
     title = metadata_text(job.get("title"))
     source_description = metadata_text(job.get("description"))
     source_url = metadata_text(job.get("source_url"))
@@ -78,6 +87,8 @@ def build_processed_row(
 
         if hydration_result.description:
             description = hydration_result.description
+        elif require_hydrated_description:
+            return None
 
     clean_title = normalize_text(title)
     clean_description = normalize_text(description)
@@ -111,19 +122,28 @@ def process_early_career_jobs(
     timeout_seconds: int = 5,
     delay_seconds: float = 0.0,
     checkpoint_path: Path | None = None,
-) -> list[dict[str, object]]:
+    require_hydrated_description: bool = True,
+) -> tuple[list[dict[str, object]], int]:
+    """Process postings, returning the rows kept and how many were dropped."""
     processed_rows: list[dict[str, object]] = []
+    dropped_count = 0
 
     for index, job in enumerate(jobs, start=1):
         print(f"[{index}/{len(jobs)}] Processing {job.get('title')}")
-        processed_rows.append(
-            build_processed_row(
-                job,
-                hydrate_descriptions=hydrate_descriptions,
-                min_hydrated_chars=min_hydrated_chars,
-                timeout_seconds=timeout_seconds,
-            )
+        row = build_processed_row(
+            job,
+            hydrate_descriptions=hydrate_descriptions,
+            min_hydrated_chars=min_hydrated_chars,
+            timeout_seconds=timeout_seconds,
+            require_hydrated_description=require_hydrated_description,
         )
+
+        if row is None:
+            dropped_count += 1
+            print(f"    dropped: no description could be read for this posting")
+            continue
+
+        processed_rows.append(row)
 
         if checkpoint_path is not None:
             checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
@@ -132,7 +152,7 @@ def process_early_career_jobs(
         if delay_seconds > 0:
             time.sleep(delay_seconds)
 
-    return processed_rows
+    return processed_rows, dropped_count
 
 
 def build_snapshot_run_summary(
@@ -142,6 +162,7 @@ def build_snapshot_run_summary(
     started_at: datetime,
     output_path: Path,
     validation_errors: list[str],
+    dropped_count: int = 0,
 ) -> object:
     hydration_counts = Counter(
         metadata_text(row.get("description_hydration_provider"), default="unknown")
@@ -170,6 +191,7 @@ def build_snapshot_run_summary(
             "hydration_provider_counts": dict(hydration_counts),
             "skill_covered_count": skill_covered_count,
             "skill_coverage": skill_coverage,
+            "dropped_without_description_count": dropped_count,
         },
     )
 
@@ -184,17 +206,19 @@ def main(
     min_hydrated_chars: int = 500,
     timeout_seconds: int = 5,
     delay_seconds: float = 0.0,
+    require_hydrated_description: bool = True,
 ) -> None:
     started_at = current_utc_time()
     raw_jobs_df = pd.read_csv(input_path)
     raw_jobs = raw_jobs_df.to_dict(orient="records")
-    processed_rows = process_early_career_jobs(
+    processed_rows, dropped_count = process_early_career_jobs(
         raw_jobs,
         hydrate_descriptions=hydrate_descriptions,
         min_hydrated_chars=min_hydrated_chars,
         timeout_seconds=timeout_seconds,
         delay_seconds=delay_seconds,
         checkpoint_path=output_path,
+        require_hydrated_description=require_hydrated_description,
     )
     validation_errors = validate_job_records(processed_rows)
     summary = build_snapshot_run_summary(
@@ -203,6 +227,7 @@ def main(
         started_at=started_at,
         output_path=output_path,
         validation_errors=validation_errors,
+        dropped_count=dropped_count,
     )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -215,6 +240,12 @@ def main(
         write_markdown_run_summary(summary, summary_markdown_path)
 
     print(f"\nProcessed {len(processed_rows)} early-career postings.")
+
+    if dropped_count:
+        print(
+            f"Dropped {dropped_count} postings whose description could not be "
+            "read from their board."
+        )
     print(f"Saved processed dataset to {output_path}.")
     print()
     print(build_markdown_run_summary(summary))
@@ -248,6 +279,15 @@ if __name__ == "__main__":
         help="Use Simplify index descriptions without fetching apply pages.",
     )
     parser.add_argument("--min-hydrated-chars", type=int, default=500)
+    parser.add_argument(
+        "--keep-unhydrated",
+        action="store_true",
+        help=(
+            "Keep postings whose description could not be read. They carry the "
+            "index summary rather than a job description, so they are dropped "
+            "by default."
+        ),
+    )
     parser.add_argument("--timeout-seconds", type=int, default=5)
     parser.add_argument("--delay-seconds", type=float, default=0.0)
     arguments = parser.parse_args()
@@ -261,4 +301,5 @@ if __name__ == "__main__":
         min_hydrated_chars=arguments.min_hydrated_chars,
         timeout_seconds=arguments.timeout_seconds,
         delay_seconds=arguments.delay_seconds,
+        require_hydrated_description=not arguments.keep_unhydrated,
     )

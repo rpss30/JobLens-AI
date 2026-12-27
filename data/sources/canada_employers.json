@@ -1,24 +1,187 @@
 [
-  {"company": "1Password", "source_type": "ashby", "source_identifier": "1Password"},
-  {"company": "AbCellera", "source_type": "greenhouse", "source_identifier": "abcellera"},
-  {"company": "Cohere", "source_type": "ashby", "source_identifier": "cohere"},
-  {"company": "Datadog", "source_type": "greenhouse", "source_identifier": "datadog"},
-  {"company": "Dialpad", "source_type": "greenhouse", "source_identifier": "dialpad"},
-  {"company": "Faire", "source_type": "greenhouse", "source_identifier": "faire"},
-  {"company": "Float", "source_type": "ashby", "source_identifier": "Float"},
-  {"company": "Fullscript", "source_type": "lever", "source_identifier": "fullscript"},
-  {"company": "Geotab", "source_type": "greenhouse", "source_identifier": "geotab"},
-  {"company": "Global Relay", "source_type": "greenhouse", "source_identifier": "globalrelay"},
-  {"company": "Hootsuite", "source_type": "greenhouse", "source_identifier": "hootsuite"},
-  {"company": "Hopper", "source_type": "ashby", "source_identifier": "Hopper"},
-  {"company": "Later", "source_type": "greenhouse", "source_identifier": "later"},
-  {"company": "League", "source_type": "greenhouse", "source_identifier": "leagueinc"},
-  {"company": "MongoDB", "source_type": "greenhouse", "source_identifier": "mongodb"},
-  {"company": "Neo Financial", "source_type": "ashby", "source_identifier": "NeoFinancial"},
-  {"company": "Okta", "source_type": "greenhouse", "source_identifier": "okta"},
-  {"company": "StackAdapt", "source_type": "greenhouse", "source_identifier": "stackadapt"},
-  {"company": "Stripe", "source_type": "greenhouse", "source_identifier": "stripe"},
-  {"company": "Thinkific", "source_type": "greenhouse", "source_identifier": "thinkific"},
-  {"company": "TouchBistro", "source_type": "greenhouse", "source_identifier": "touchbistro"},
-  {"company": "Wealthsimple", "source_type": "ashby", "source_identifier": "wealthsimple"}
+  {
+    "company": "1Password",
+    "source_type": "ashby",
+    "source_identifier": "1Password"
+  },
+  {
+    "company": "AbCellera",
+    "source_type": "greenhouse",
+    "source_identifier": "abcellera"
+  },
+  {
+    "company": "Benevity",
+    "source_type": "ashby",
+    "source_identifier": "benevity"
+  },
+  {
+    "company": "Cohere",
+    "source_type": "ashby",
+    "source_identifier": "cohere"
+  },
+  {
+    "company": "D2L",
+    "source_type": "greenhouse",
+    "source_identifier": "d2l"
+  },
+  {
+    "company": "Datadog",
+    "source_type": "greenhouse",
+    "source_identifier": "datadog"
+  },
+  {
+    "company": "Dialpad",
+    "source_type": "greenhouse",
+    "source_identifier": "dialpad"
+  },
+  {
+    "company": "Faire",
+    "source_type": "greenhouse",
+    "source_identifier": "faire"
+  },
+  {
+    "company": "Flipp",
+    "source_type": "greenhouse",
+    "source_identifier": "flipp"
+  },
+  {
+    "company": "Float",
+    "source_type": "ashby",
+    "source_identifier": "Float"
+  },
+  {
+    "company": "Fullscript",
+    "source_type": "lever",
+    "source_identifier": "fullscript"
+  },
+  {
+    "company": "Geotab",
+    "source_type": "greenhouse",
+    "source_identifier": "geotab"
+  },
+  {
+    "company": "Global Relay",
+    "source_type": "greenhouse",
+    "source_identifier": "globalrelay"
+  },
+  {
+    "company": "Hootsuite",
+    "source_type": "greenhouse",
+    "source_identifier": "hootsuite"
+  },
+  {
+    "company": "Hopper",
+    "source_type": "ashby",
+    "source_identifier": "Hopper"
+  },
+  {
+    "company": "Jobber",
+    "source_type": "ashby",
+    "source_identifier": "jobber"
+  },
+  {
+    "company": "Klue",
+    "source_type": "ashby",
+    "source_identifier": "klue"
+  },
+  {
+    "company": "KOHO",
+    "source_type": "ashby",
+    "source_identifier": "koho"
+  },
+  {
+    "company": "Later",
+    "source_type": "greenhouse",
+    "source_identifier": "later"
+  },
+  {
+    "company": "League",
+    "source_type": "greenhouse",
+    "source_identifier": "leagueinc"
+  },
+  {
+    "company": "Lightspeed",
+    "source_type": "ashby",
+    "source_identifier": "lightspeedhq"
+  },
+  {
+    "company": "Loopio",
+    "source_type": "ashby",
+    "source_identifier": "loopio"
+  },
+  {
+    "company": "Miovision",
+    "source_type": "ashby",
+    "source_identifier": "miovision"
+  },
+  {
+    "company": "MongoDB",
+    "source_type": "greenhouse",
+    "source_identifier": "mongodb"
+  },
+  {
+    "company": "Neo Financial",
+    "source_type": "ashby",
+    "source_identifier": "NeoFinancial"
+  },
+  {
+    "company": "Okta",
+    "source_type": "greenhouse",
+    "source_identifier": "okta"
+  },
+  {
+    "company": "Procurify",
+    "source_type": "ashby",
+    "source_identifier": "procurify"
+  },
+  {
+    "company": "Solace",
+    "source_type": "ashby",
+    "source_identifier": "solace"
+  },
+  {
+    "company": "StackAdapt",
+    "source_type": "greenhouse",
+    "source_identifier": "stackadapt"
+  },
+  {
+    "company": "Stripe",
+    "source_type": "greenhouse",
+    "source_identifier": "stripe"
+  },
+  {
+    "company": "Thinkific",
+    "source_type": "greenhouse",
+    "source_identifier": "thinkific"
+  },
+  {
+    "company": "Trulioo",
+    "source_type": "ashby",
+    "source_identifier": "trulioo"
+  },
+  {
+    "company": "Unbounce",
+    "source_type": "greenhouse",
+    "source_identifier": "unbounce"
+  },
+  {
+    "company": "Visier",
+    "source_type": "ashby",
+    "source_identifier": "visier"
+  },
+  {
+    "company": "Wattpad",
+    "source_type": "lever",
+    "source_identifier": "wattpad"
+  },
+  {
+    "company": "Wave",
+    "source_type": "lever",
+    "source_identifier": "waveapps"
+  },
+  {
+    "company": "Wealthsimple",
+    "source_type": "ashby",
+    "source_identifier": "wealthsimple"
+  }
 ]

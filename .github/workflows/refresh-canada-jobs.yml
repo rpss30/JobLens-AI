@@ -216,7 +216,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh workflow run deploy-production.yml \
-            --ref main \
-            -f deploy_ref=origin/main \
-            -f skip_public_health_check=false
+          # The snapshot is already merged by this point, so a dispatch that
+          # fails leaves the repository current and the demo serving the old
+          # build, with the whole run marked failed for a step that changed
+          # nothing. That happened on a bare HTTP 500 from the API, so the
+          # call is retried before the run gives up on it.
+          for attempt in 1 2 3; do
+            if gh workflow run deploy-production.yml \
+                 --ref main \
+                 -f deploy_ref=origin/main \
+                 -f skip_public_health_check=false; then
+              echo "Deploy dispatched on attempt ${attempt}."
+              exit 0
+            fi
+
+            echo "Deploy dispatch attempt ${attempt} failed."
+            sleep $((attempt * 15))
+          done
+
+          echo "Could not dispatch the deploy after 3 attempts." >&2
+          echo "The snapshot is merged; the deploy needs running by hand." >&2
+          exit 1

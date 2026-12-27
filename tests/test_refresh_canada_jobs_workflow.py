@@ -102,3 +102,23 @@ def test_refresh_workflow_merges_and_deploys_the_validated_snapshot() -> None:
     assert "actions: write" in workflow_text
     assert "gh workflow run deploy-production.yml" in workflow_text
     assert merge_index < workflow_text.index("gh workflow run")
+
+
+def test_refresh_workflow_retries_the_deploy_dispatch() -> None:
+    """
+    The snapshot is already merged by the time the deploy is dispatched, so a
+    dispatch that fails leaves the repository current while the demo serves
+    the previous build, and marks the whole run failed for a step that
+    changed nothing. One run lost its deploy to a bare HTTP 500 from the API.
+    """
+    workflow_text = WORKFLOW_PATH.read_text(encoding="utf-8")
+
+    deploy_index = workflow_text.index("- name: Deploy the refreshed snapshot")
+    deploy_block = workflow_text[deploy_index:]
+
+    assert "for attempt in 1 2 3" in deploy_block
+    assert "sleep $((attempt * 15))" in deploy_block
+    # A run that exhausts its attempts still has to fail, and has to say that
+    # the snapshot landed without the deploy.
+    assert "exit 1" in deploy_block
+    assert "merged" in deploy_block

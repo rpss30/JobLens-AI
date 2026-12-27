@@ -129,9 +129,24 @@ class CanadianLocation:
     normalized_location: str
 
 
+def text_or_blank(value: object) -> str:
+    """Return a field as text, reading a missing column as empty.
+
+    A column a board does not publish reaches here from pandas as NaN, and
+    `NaN or ""` keeps the NaN rather than the empty string, because NaN is
+    truthy. Left alone it becomes the literal "nan" and is then compared
+    against real values: a posting with no country column read as a country
+    that is not Canada, and was discarded along with the city it named.
+    """
+    if value is None or (isinstance(value, float) and value != value):
+        return ""
+
+    return str(value)
+
+
 def normalize_search_text(value: object) -> str:
     """Return lowercase ASCII text with normalized punctuation and whitespace."""
-    raw_text = unicodedata.normalize("NFKD", str(value or ""))
+    raw_text = unicodedata.normalize("NFKD", text_or_blank(value))
     ascii_text = raw_text.encode("ascii", "ignore").decode("ascii")
     lowered = ascii_text.lower().replace("_", " ")
     return re.sub(r"\s+", " ", lowered).strip()
@@ -247,9 +262,9 @@ def normalize_canadian_location(
     address, or description explicitly confirms Canadian eligibility.
     """
     structured_location = ", ".join(
-        str(value).strip()
+        text_or_blank(value).strip()
         for value in (address_locality, address_region, address_country)
-        if str(value or "").strip()
+        if text_or_blank(value).strip()
     )
     raw_location_text = normalize_search_text(
         " ".join(part for part in (str(location or ""), structured_location) if part)

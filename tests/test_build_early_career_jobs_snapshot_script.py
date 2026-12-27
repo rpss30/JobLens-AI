@@ -44,7 +44,13 @@ def test_build_processed_row_uses_hydrated_description(monkeypatch) -> None:
     assert row["skill_extraction_provider"] == "deterministic_skill_dictionary"
 
 
-def test_build_processed_row_falls_back_to_index_description(monkeypatch) -> None:
+def test_build_processed_row_drops_a_posting_it_cannot_read(monkeypatch) -> None:
+    """The index summary is not a job description, so it is not kept as one.
+
+    Keeping it is how 179 of 298 postings in the previous dataset shipped
+    holding "New-grad job listing from SimplifyJobs" instead of a
+    description, with 59% of the dataset carrying no skills at all.
+    """
     monkeypatch.setattr(
         build_early_career_jobs_snapshot,
         "hydrate_job_page",
@@ -56,13 +62,44 @@ def test_build_processed_row_falls_back_to_index_description(monkeypatch) -> Non
         ),
     )
 
-    row = build_early_career_jobs_snapshot.build_processed_row(
-        raw_job(description="Role: Software Engineer New Grad. Apply URL: https://example.com/job."),
+    unreadable = raw_job(
+        description="Role: Software Engineer New Grad. Apply URL: https://example.com/job."
     )
 
-    assert row["description"].startswith("Role: Software Engineer")
-    assert row["description_hydration_provider"] == "source_index_fallback"
-    assert "not expose enough" in row["description_hydration_error"]
+    assert build_early_career_jobs_snapshot.build_processed_row(unreadable) is None
+
+    # The index summary is still available to anyone who asks for it, so a
+    # run can be inspected without one being shipped by default.
+    kept = build_early_career_jobs_snapshot.build_processed_row(
+        unreadable,
+        require_hydrated_description=False,
+    )
+
+    assert kept is not None
+    assert kept["description"].startswith("Role: Software Engineer")
+    assert kept["description_hydration_provider"] == "source_index_fallback"
+    assert "not expose enough" in kept["description_hydration_error"]
+
+
+def test_process_early_career_jobs_counts_what_it_dropped(monkeypatch) -> None:
+    """A dataset that shrinks has to say so, not quietly get smaller."""
+    descriptions = iter(["", "Build services with Python. " * 40])
+
+    monkeypatch.setattr(
+        build_early_career_jobs_snapshot,
+        "hydrate_job_page",
+        lambda *args, **kwargs: JobPageHydrationResult(
+            description=next(descriptions),
+            provider="greenhouse_api",
+        ),
+    )
+
+    rows, dropped = build_early_career_jobs_snapshot.process_early_career_jobs(
+        [raw_job(), raw_job()],
+    )
+
+    assert len(rows) == 1
+    assert dropped == 1
 
 
 def test_main_writes_processed_dataset_and_summary(monkeypatch, tmp_path) -> None:

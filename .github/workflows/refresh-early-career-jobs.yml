@@ -1,0 +1,167 @@
+name: Refresh Early Career Jobs Dataset
+
+# The global early-career dataset is a point-in-time copy of a community index
+# that turns over fast: measured on 27 Dec, 73% of the previous dataset had
+# already expired and 523 listings had appeared since. Without a schedule it
+# ages into a demo full of dead links.
+#
+# Thursday rather than Monday, so this never shares a day with the Canada
+# refresh. They draw on the same Groq allowance of 200,000 tokens a day, and
+# one full re-label of either is most of it.
+
+on:
+  schedule:
+    - cron: "17 14 * * 4"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  # Needed to dispatch the deploy workflow after the dataset merges.
+  actions: write
+
+concurrency:
+  group: refresh-early-career-jobs
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Fetch the current index and rebuild the dataset
+        run: |
+          python scripts/fetch_simplify_new_grad_jobs.py \
+            --output-path data/raw/simplify_new_grad_jobs.csv \
+            --summary-path /tmp/early-career-fetch-summary.json \
+            --summary-markdown-path /tmp/early-career-fetch-summary.md
+          python scripts/build_early_career_jobs_snapshot.py \
+            --input-path data/raw/simplify_new_grad_jobs.csv \
+            --output-path data/processed/early_career_global_jobs.csv \
+            --summary-path /tmp/early-career-build-summary.json \
+            --summary-markdown-path /tmp/early-career-build-summary.md
+
+      - name: Publish dataset summary
+        if: always()
+        run: |
+          for summary in /tmp/early-career-fetch-summary.md \
+                         /tmp/early-career-build-summary.md; do
+            if [ -f "$summary" ]; then
+              cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+              echo >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+
+      - name: Run test suite
+        run: python -m pytest -q
+
+      - name: Detect dataset changes
+        id: changes
+        run: |
+          if git diff --quiet -- data/processed/early_career_global_jobs.csv \
+                                 data/raw/simplify_new_grad_jobs.csv; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create refresh branch and commit
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          BRANCH_NAME: automation/early-career-refresh-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH_NAME"
+          git add data/processed/early_career_global_jobs.csv \
+                  data/raw/simplify_new_grad_jobs.csv
+          git commit -m "refresh early career jobs dataset"
+          git push origin "$BRANCH_NAME"
+
+      - name: Build pull request summary
+        if: steps.changes.outputs.changed == 'true'
+        run: |
+          {
+            echo "## Summary"
+            echo
+            echo "Rebuilt the global early-career dataset from the current public index."
+            echo
+            echo "- Read the current new-grad listings and kept the JobLens target roles."
+            echo "- Took each description from its board's API where the board publishes one."
+            echo "- Dropped postings whose description could not be read, rather than keeping the index summary in its place."
+            echo
+            cat /tmp/early-career-fetch-summary.md
+            echo
+            cat /tmp/early-career-build-summary.md
+            echo
+            echo "## Testing"
+            echo
+            echo "- Ran the full \`pytest\` suite successfully in GitHub Actions."
+          } > /tmp/pull-request.md
+
+      - name: Open dataset refresh pull request
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH_NAME: automation/early-career-refresh-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          gh pr create \
+            --base main \
+            --head "$BRANCH_NAME" \
+            --title "Refresh early career jobs dataset" \
+            --body-file /tmp/pull-request.md
+
+      # Safe to merge unattended for the same reason the Canada refresh is:
+      # the dataset only reaches this point after the full pytest suite has
+      # passed above. The pull request stays as the audit trail and the revert
+      # handle.
+      - name: Merge the dataset refresh pull request
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH_NAME: automation/early-career-refresh-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          gh pr merge "$BRANCH_NAME" --squash --delete-branch
+
+      # A merge made with GITHUB_TOKEN raises no push event, so the deploy
+      # would never see the new dataset. Retried, because a dispatch that
+      # fails after the merge leaves the repository current and the demo
+      # serving the old build.
+      - name: Deploy the refreshed dataset
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in 1 2 3; do
+            if gh workflow run deploy-production.yml \
+                 --ref main \
+                 -f deploy_ref=origin/main \
+                 -f skip_public_health_check=false; then
+              echo "Deploy dispatched on attempt ${attempt}."
+              exit 0
+            fi
+
+            echo "Deploy dispatch attempt ${attempt} failed."
+            sleep $((attempt * 15))
+          done
+
+          echo "Could not dispatch the deploy after 3 attempts." >&2
+          echo "The dataset is merged; the deploy needs running by hand." >&2
+          exit 1

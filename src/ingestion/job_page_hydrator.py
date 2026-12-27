@@ -16,6 +16,21 @@ DEFAULT_USER_AGENT = (
 DEFAULT_MIN_TEXT_CHARS = 500
 DEFAULT_MAX_TEXT_CHARS = 12_000
 
+# Boards that publish their postings through an API, so the description can be
+# read directly instead of scraped out of a rendered page. Every other host
+# still goes through the HTML path below.
+ATS_URL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "greenhouse",
+        re.compile(
+            r"(?:job-boards|boards)\.greenhouse\.io/([^/?#]+)/jobs/([^/?#]+)",
+            re.IGNORECASE,
+        ),
+    ),
+    ("lever", re.compile(r"jobs\.lever\.co/([^/?#]+)/([^/?#]+)", re.IGNORECASE)),
+    ("ashby", re.compile(r"jobs\.ashbyhq\.com/([^/?#]+)/([^/?#]+)", re.IGNORECASE)),
+)
+
 _BLOCK_TAGS = {
     "article",
     "br",
@@ -139,6 +154,133 @@ def extract_visible_job_text(
     return cleaned_text[:max_chars].strip()
 
 
+def identify_ats_posting(url: str) -> tuple[str, str, str] | None:
+    """Return (board, company slug, posting id) when a URL names a known board."""
+    cleaned_url = str(url or "")
+
+    for board, pattern in ATS_URL_PATTERNS:
+        match = pattern.search(cleaned_url)
+
+        if match:
+            return board, match.group(1), match.group(2)
+
+    return None
+
+
+def _load_board_descriptions(board: str, company_slug: str) -> dict[str, str]:
+    """Return every posting description on one board, keyed by posting id.
+
+    A whole board is read at once and held for the run because a batch of
+    postings is mostly a handful of employers: fetching per posting would
+    repeat the same request for every opening a company has listed.
+    """
+    # Imported here so the HTML path, which is all most hosts can offer, does
+    # not drag three API clients in with it.
+    from src.ingestion.ashby_client import fetch_ashby_postings, normalize_ashby_posting
+    from src.ingestion.greenhouse_client import (
+        fetch_greenhouse_jobs,
+        normalize_greenhouse_job,
+    )
+    from src.ingestion.lever_client import fetch_lever_postings, normalize_lever_posting
+
+    if board == "greenhouse":
+        postings = fetch_greenhouse_jobs(company_slug)
+        normalize = lambda posting: normalize_greenhouse_job(posting, company_slug)
+    elif board == "lever":
+        postings = fetch_lever_postings(company_slug)
+        normalize = lambda posting: normalize_lever_posting(posting, company_slug)
+    else:
+        postings = fetch_ashby_postings(company_slug)
+        normalize = lambda posting: normalize_ashby_posting(
+            posting,
+            company_name=company_slug,
+            job_board_name=company_slug,
+        )
+
+    descriptions: dict[str, str] = {}
+
+    for posting in postings:
+        posting_id = str(posting.get("id") or "").strip()
+
+        if not posting_id:
+            continue
+
+        descriptions[posting_id] = str(normalize(posting).get("description") or "")
+
+    return descriptions
+
+
+_BOARD_CACHE: dict[tuple[str, str], dict[str, str] | None] = {}
+
+
+def hydrate_from_ats_board(
+    url: str,
+    *,
+    min_text_chars: int = DEFAULT_MIN_TEXT_CHARS,
+    max_text_chars: int = DEFAULT_MAX_TEXT_CHARS,
+) -> JobPageHydrationResult | None:
+    """Read a posting from its board's API, or None when the URL is not one.
+
+    Returning None rather than a failure keeps the decision in one place: the
+    caller falls through to the HTML path, which is all an application page
+    rendered in the browser can offer.
+
+    The boards are read through the same clients the ingestion already uses,
+    so the description arrives already cleaned. That matters: Lever sends a
+    section body as one HTML string, and the client knows not to walk it a
+    character at a time.
+    """
+    identified = identify_ats_posting(url)
+
+    if identified is None:
+        return None
+
+    board, company_slug, posting_id = identified
+    cache_key = (board, company_slug)
+
+    if cache_key not in _BOARD_CACHE:
+        try:
+            _BOARD_CACHE[cache_key] = _load_board_descriptions(board, company_slug)
+        except Exception as error:  # noqa: BLE001 - any board failure is the same here
+            _BOARD_CACHE[cache_key] = None
+            return JobPageHydrationResult(
+                description="",
+                provider="source_index_fallback",
+                error=f"{board} board unavailable: {type(error).__name__}: {error}",
+            )
+
+    descriptions = _BOARD_CACHE[cache_key]
+
+    if descriptions is None:
+        return JobPageHydrationResult(
+            description="",
+            provider="source_index_fallback",
+            error=f"{board} board unavailable",
+        )
+
+    description = descriptions.get(posting_id, "").strip()
+
+    if len(description) < min_text_chars:
+        return JobPageHydrationResult(
+            description="",
+            provider="source_index_fallback",
+            error=(
+                f"{board} board carried no usable description for this posting "
+                f"({len(description)} chars)"
+            ),
+        )
+
+    return JobPageHydrationResult(
+        description=description[:max_text_chars],
+        provider=f"{board}_api",
+    )
+
+
+def reset_board_cache() -> None:
+    """Forget every board read so far. Used by tests."""
+    _BOARD_CACHE.clear()
+
+
 def hydrate_job_page(
     url: str,
     *,
@@ -146,7 +288,13 @@ def hydrate_job_page(
     min_text_chars: int = DEFAULT_MIN_TEXT_CHARS,
     max_text_chars: int = DEFAULT_MAX_TEXT_CHARS,
 ) -> JobPageHydrationResult:
-    """Fetch a public application page and return useful visible text if present."""
+    """Return the job text behind a URL, from its board's API where there is one.
+
+    Scraping is the fallback, not the first choice. Workday, Oracle and iCIMS
+    render their postings in the browser, so a fetch of those returns the page
+    shell: that is what left 179 of 298 postings holding a placeholder instead
+    of a description.
+    """
     cleaned_url = str(url or "").strip()
 
     if not cleaned_url:
@@ -155,6 +303,15 @@ def hydrate_job_page(
             provider="source_index_fallback",
             error="missing source URL",
         )
+
+    from_board = hydrate_from_ats_board(
+        cleaned_url,
+        min_text_chars=min_text_chars,
+        max_text_chars=max_text_chars,
+    )
+
+    if from_board is not None and from_board.description:
+        return from_board
 
     try:
         response = requests.get(

@@ -78,3 +78,21 @@ def test_frontend_package_exposes_a_test_script() -> None:
     scripts = json.loads(FRONTEND_PACKAGE_JSON.read_text(encoding="utf-8"))["scripts"]
 
     assert scripts["test"] == "vitest run"
+
+
+def test_checks_skip_the_refresh_automation_branches() -> None:
+    """
+    The refresh opens its snapshot pull request from an automation branch and
+    deletes that branch as it merges. These runs then lose their ref before a
+    runner claims them, and three failures were recorded for runs that
+    executed no jobs at all. The refresh runs the same suite inline before it
+    opens the pull request.
+    """
+    from pathlib import Path
+
+    guard = "if: ${{ !startsWith(github.head_ref, 'automation/') }}"
+
+    for name in ("tests.yml", "security-scan.yml", "stack-check.yml"):
+        workflow_text = Path(".github/workflows", name).read_text(encoding="utf-8")
+
+        assert guard in workflow_text, name

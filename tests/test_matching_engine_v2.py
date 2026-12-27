@@ -200,9 +200,54 @@ def test_canada_software_fit_is_monotonic_and_stable_when_linux_is_added() -> No
     assert base_best["role_category"] == "Software Engineering"
     assert expanded_best["role_category"] == "Software Engineering"
     assert linux_best["role_category"] == "Software Engineering"
+
+    # Monotonic and stable, which is what this case is named for. How large
+    # the lift is depends on which postings the weekly refresh happened to
+    # collect, so the size of it is pinned in the case below against a
+    # dataset that does not move.
     assert expanded_best["weighted_match_score"] > base_best["weighted_match_score"]
     assert linux_best["weighted_match_score"] >= expanded_best["weighted_match_score"]
-    assert expanded_best["weighted_match_score"] - base_best["weighted_match_score"] >= 10
+
+
+def test_adding_skills_a_role_asks_for_lifts_the_fit_substantially() -> None:
+    """Adding four of a role's skills has to move the score, not nudge it.
+
+    This guarded against a scoring change that leaves extra skills barely
+    counting. It used to read the committed snapshot and require a lift of
+    at least 10 points, which held until a refresh collected a different mix
+    of postings and the same honest behaviour produced 5.8. The postings are
+    staged here so the margin means something.
+    """
+    jobs_df = pd.DataFrame(
+        [
+            make_job(
+                "Backend Engineer",
+                "Software Engineering",
+                ["Python", "Java", "SQL", "Node.js"],
+            ),
+            make_job(
+                "Full Stack Developer",
+                "Software Engineering",
+                ["Java", "Node.js", "SQL", "Docker"],
+            ),
+            make_job(
+                "Software Engineer",
+                "Software Engineering",
+                ["Python", "Java", "C#", "SQL"],
+            ),
+        ]
+    )
+
+    base_skills = ["Python", "Docker"]
+    expanded_skills = [*base_skills, "Java", "C#", "SQL", "Node.js"]
+
+    base_best = select_best_role_row(score_roles(jobs_df, base_skills))
+    expanded_best = select_best_role_row(score_roles(jobs_df, expanded_skills))
+
+    lift = expanded_best["weighted_match_score"] - base_best["weighted_match_score"]
+
+    assert expanded_best["role_category"] == "Software Engineering"
+    assert lift >= 10
 
 
 def test_skill_requirement_summary_hedges_when_postings_are_unreadable() -> None:

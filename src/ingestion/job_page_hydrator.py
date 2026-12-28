@@ -281,6 +281,25 @@ def reset_board_cache() -> None:
     _BOARD_CACHE.clear()
 
 
+def read_structured_description(html: str) -> str:
+    """Return the description a page publishes as schema.org JobPosting data.
+
+    Sites embed this so search engines can index the posting, so it holds the
+    job and none of the page around it. A page listing several postings gives
+    no way to tell which one the URL meant, so it is left to the scraper.
+    """
+    # Imported here for the same reason as the board clients above.
+    from src.ingestion.ats_normalizers import clean_html_document
+    from src.ingestion.career_page_client import extract_job_postings_from_html
+
+    postings = extract_job_postings_from_html(html)
+
+    if len(postings) != 1:
+        return ""
+
+    return clean_html_document(postings[0].get("description"))
+
+
 def hydrate_job_page(
     url: str,
     *,
@@ -288,7 +307,7 @@ def hydrate_job_page(
     min_text_chars: int = DEFAULT_MIN_TEXT_CHARS,
     max_text_chars: int = DEFAULT_MAX_TEXT_CHARS,
 ) -> JobPageHydrationResult:
-    """Return the job text behind a URL, from its board's API where there is one.
+    """Return the job text behind a URL: board API, then JSON-LD, then scraping.
 
     Scraping is the fallback, not the first choice. Workday, Oracle and iCIMS
     render their postings in the browser, so a fetch of those returns the page
@@ -327,6 +346,18 @@ def hydrate_job_page(
             provider="source_index_fallback",
             status_code=status_code,
             error=f"{type(error).__name__}: {error}",
+        )
+
+    # Tried before scraping rather than after it fails, because scraped text
+    # can be long enough to pass and still not be the job: some pages carry
+    # thousands of characters of theme settings in the body.
+    structured_description = read_structured_description(response.text)
+
+    if len(structured_description) >= min_text_chars:
+        return JobPageHydrationResult(
+            description=structured_description[:max_text_chars],
+            provider="json_ld",
+            status_code=response.status_code,
         )
 
     description = extract_visible_job_text(

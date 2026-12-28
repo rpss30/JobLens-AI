@@ -1,3 +1,5 @@
+import json
+
 import requests
 
 from src.ingestion.job_page_hydrator import (
@@ -161,3 +163,84 @@ def test_hydrate_job_page_reads_each_board_once(monkeypatch) -> None:
         hydrate_job_page(f"https://job-boards.greenhouse.io/acme/jobs/{posting_id}")
 
     assert calls == [("greenhouse", "acme")]
+
+
+def _page_with_postings(*descriptions: str, body: str) -> str:
+    """A page carrying one JobPosting block per description, plus visible text."""
+    scripts = "".join(
+        '<script type="application/ld+json">'
+        + json.dumps({"@type": "JobPosting", "description": description})
+        + "</script>"
+        for description in descriptions
+    )
+
+    return f"<html><head>{scripts}</head><body><p>{body}</p></body></html>"
+
+
+def _serve_page(monkeypatch, html: str) -> None:
+    class FakeResponse:
+        status_code = 200
+        text = html
+
+        def raise_for_status(self) -> None:
+            return None
+
+    monkeypatch.setattr(requests, "get", lambda *args, **kwargs: FakeResponse())
+
+
+def test_hydrate_job_page_prefers_structured_data_over_long_page_text(
+    monkeypatch,
+) -> None:
+    """Length does not make scraped text a job description.
+
+    Eightfold pages put their theme settings in the body, which cleared the
+    length check and labelled 14 postings with css, html and .net.
+    """
+    _serve_page(
+        monkeypatch,
+        _page_with_postings(
+            "<p>Build services with Python.</p><ul><li>Run Docker</li></ul>" * 20,
+            body='{"themeOptions": {"css": "x"}} ' * 100,
+        ),
+    )
+
+    result = hydrate_job_page("https://acme.example.com/careers/job/1")
+
+    assert result.provider == "json_ld"
+    assert result.status_code == 200
+    assert "Build services with Python." in result.description
+    assert "- Run Docker" in result.description
+    assert "themeOptions" not in result.description
+    assert "<p>" not in result.description
+
+
+def test_hydrate_job_page_scrapes_when_structured_data_is_too_short(
+    monkeypatch,
+) -> None:
+    _serve_page(
+        monkeypatch,
+        _page_with_postings("See website.", body="Scraped job text. " * 40),
+    )
+
+    result = hydrate_job_page("https://acme.example.com/careers/job/1")
+
+    assert result.provider == "apply_page"
+    assert "Scraped job text." in result.description
+
+
+def test_hydrate_job_page_scrapes_when_structured_data_lists_several_jobs(
+    monkeypatch,
+) -> None:
+    """Several postings on one page leave no way to tell which one is meant."""
+    _serve_page(
+        monkeypatch,
+        _page_with_postings(
+            "First opening. " * 60,
+            "Second opening. " * 60,
+            body="Scraped job text. " * 40,
+        ),
+    )
+
+    result = hydrate_job_page("https://acme.example.com/careers/job/1")
+
+    assert result.provider == "apply_page"

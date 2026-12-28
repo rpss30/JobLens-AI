@@ -89,12 +89,15 @@ def main(
     jobs_df = pd.read_csv(dataset_path)
 
     # A column that is empty in every row is read back as float64, and pandas
-    # refuses to write text into it. These five all take text.
+    # refuses to write text into it. The confidence is a number, and is listed
+    # so that the column exists before a row is written to it.
     for column in (
         "extracted_skills",
         "skills_text",
         "skill_extraction_provider",
         "skill_extraction_model",
+        "skill_extraction_prompt_version",
+        "skill_extraction_confidence",
         "skill_extraction_error",
     ):
         if column not in jobs_df.columns:
@@ -142,6 +145,8 @@ def main(
             jobs_df.at[index, "skills_text"] = ", ".join(result.skills)
             jobs_df.at[index, "skill_extraction_provider"] = GROQ_PROVIDER
             jobs_df.at[index, "skill_extraction_model"] = result.model
+            jobs_df.at[index, "skill_extraction_prompt_version"] = result.prompt_version
+            jobs_df.at[index, "skill_extraction_confidence"] = result.confidence
             jobs_df.at[index, "skill_extraction_error"] = ""
             relabelled += 1
         else:

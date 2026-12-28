@@ -15,6 +15,7 @@ import pandas as pd
 ROOT_DIR = Path(__file__).resolve().parents[1]
 sys.path.append(str(ROOT_DIR))
 
+from scripts.build_canada_jobs_snapshot import load_existing_extractions
 from src.ingestion.job_page_hydrator import hydrate_job_page
 from src.ingestion.pipeline_runs import (
     build_markdown_run_summary,
@@ -34,6 +35,16 @@ DEFAULT_OUTPUT_PATH = (
 SKILL_EXTRACTION_PROVIDER = "deterministic_skill_dictionary"
 SKILL_EXTRACTION_MODEL = "deterministic-skill-dictionary"
 SKILL_EXTRACTION_PROMPT_VERSION = "deterministic-skill-dictionary-v1"
+GROQ_PROVIDER = "groq"
+LABEL_COLUMNS = (
+    "extracted_skills",
+    "skills_text",
+    "skill_extraction_provider",
+    "skill_extraction_error",
+    "skill_extraction_model",
+    "skill_extraction_prompt_version",
+    "skill_extraction_confidence",
+)
 
 
 def metadata_text(value: object, *, default: str = "") -> str:
@@ -50,9 +61,32 @@ def metadata_text(value: object, *, default: str = "") -> str:
     return text if text else default
 
 
+def reusable_groq_label(
+    existing_row: dict[str, object] | None,
+    clean_description: str,
+) -> dict[str, object]:
+    """Return the previous Groq label if it was read from this same text.
+
+    Only Groq labels are carried over, because they cost quota. Dictionary
+    labels are free to recompute, and recomputing them picks up any change to
+    the dictionary.
+    """
+    if existing_row is None:
+        return {}
+
+    if metadata_text(existing_row.get("skill_extraction_provider")) != GROQ_PROVIDER:
+        return {}
+
+    if metadata_text(existing_row.get("clean_description")) != clean_description:
+        return {}
+
+    return {column: existing_row.get(column, "") for column in LABEL_COLUMNS}
+
+
 def build_processed_row(
     job: dict[str, object],
     *,
+    existing_row: dict[str, object] | None = None,
     hydrate_descriptions: bool = True,
     min_hydrated_chars: int = 500,
     timeout_seconds: int = 5,
@@ -111,12 +145,15 @@ def build_processed_row(
         "description_hydration_provider": hydration_provider,
         "description_hydration_status_code": hydration_status_code,
         "description_hydration_error": hydration_error,
+        # Last, so a label worth keeping replaces the dictionary's above.
+        **reusable_groq_label(existing_row, clean_description),
     }
 
 
 def process_early_career_jobs(
     jobs: list[dict[str, object]],
     *,
+    existing_rows: dict[str, dict[str, object]] | None = None,
     hydrate_descriptions: bool = True,
     min_hydrated_chars: int = 500,
     timeout_seconds: int = 5,
@@ -125,6 +162,7 @@ def process_early_career_jobs(
     require_hydrated_description: bool = True,
 ) -> tuple[list[dict[str, object]], int]:
     """Process postings, returning the rows kept and how many were dropped."""
+    existing_rows = existing_rows or {}
     processed_rows: list[dict[str, object]] = []
     dropped_count = 0
 
@@ -132,6 +170,7 @@ def process_early_career_jobs(
         print(f"[{index}/{len(jobs)}] Processing {job.get('title')}")
         row = build_processed_row(
             job,
+            existing_row=existing_rows.get(str(job.get("job_id"))),
             hydrate_descriptions=hydrate_descriptions,
             min_hydrated_chars=min_hydrated_chars,
             timeout_seconds=timeout_seconds,
@@ -211,8 +250,12 @@ def main(
     started_at = current_utc_time()
     raw_jobs_df = pd.read_csv(input_path)
     raw_jobs = raw_jobs_df.to_dict(orient="records")
+    # Read before processing starts: each finished row is checkpointed over
+    # this same file, so the previous labels are gone once the loop begins.
+    existing_rows = load_existing_extractions(output_path)
     processed_rows, dropped_count = process_early_career_jobs(
         raw_jobs,
+        existing_rows=existing_rows,
         hydrate_descriptions=hydrate_descriptions,
         min_hydrated_chars=min_hydrated_chars,
         timeout_seconds=timeout_seconds,

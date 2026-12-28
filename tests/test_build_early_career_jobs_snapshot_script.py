@@ -152,3 +152,64 @@ def test_main_writes_processed_dataset_and_summary(monkeypatch, tmp_path) -> Non
     assert "## Early Career Global Build Run" in markdown_path.read_text(
         encoding="utf-8"
     )
+
+
+def test_main_keeps_groq_labels_only_while_the_description_is_unchanged(
+    monkeypatch, tmp_path
+) -> None:
+    """A weekly rebuild must not throw away labels that were paid for.
+
+    The label belongs to the text it was read from, so a rewritten posting
+    goes back to the dictionary until Groq reads it again.
+    """
+    input_path = tmp_path / "simplify.csv"
+    output_path = tmp_path / "early_career.csv"
+    pd.DataFrame(
+        [
+            raw_job(job_id="unchanged", source_url="https://example.com/unchanged"),
+            raw_job(job_id="rewritten", source_url="https://example.com/rewritten"),
+        ]
+    ).to_csv(input_path, index=False)
+    descriptions = {
+        "https://example.com/unchanged": "Build APIs with Python.",
+        "https://example.com/rewritten": "Build APIs with Python.",
+    }
+    monkeypatch.setattr(
+        build_early_career_jobs_snapshot,
+        "hydrate_job_page",
+        lambda url, **kwargs: JobPageHydrationResult(
+            description=descriptions[url],
+            provider="apply_page",
+        ),
+    )
+
+    def rebuild() -> pd.DataFrame:
+        build_early_career_jobs_snapshot.main(
+            input_path=input_path,
+            output_path=output_path,
+        )
+        return pd.read_csv(output_path)
+
+    labelled = rebuild()
+    labelled["extracted_skills"] = "['python', 'api design']"
+    labelled["skills_text"] = "python, api design"
+    labelled["skill_extraction_provider"] = "groq"
+    labelled["skill_extraction_model"] = "openai/gpt-oss-120b"
+    labelled["skill_extraction_prompt_version"] = "skill-extraction-v2"
+    labelled["skill_extraction_confidence"] = 0.9
+    labelled.to_csv(output_path, index=False)
+
+    descriptions["https://example.com/rewritten"] = "Build pipelines with SQL."
+    rebuilt = rebuild().set_index("job_id")
+
+    kept = rebuilt.loc["unchanged"]
+    assert kept["extracted_skills"] == "['python', 'api design']"
+    assert kept["skills_text"] == "python, api design"
+    assert kept["skill_extraction_provider"] == "groq"
+    assert kept["skill_extraction_model"] == "openai/gpt-oss-120b"
+    assert kept["skill_extraction_prompt_version"] == "skill-extraction-v2"
+    assert kept["skill_extraction_confidence"] == 0.9
+
+    replaced = rebuilt.loc["rewritten"]
+    assert replaced["skills_text"] == "sql"
+    assert replaced["skill_extraction_provider"] == "deterministic_skill_dictionary"

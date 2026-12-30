@@ -12,6 +12,7 @@ from src.api.services import (
     analysis_service,
     dataset_service,
     job_listing_service,
+    market_insights_service,
     report_service,
     saved_job_service,
 )
@@ -524,6 +525,44 @@ def test_market_insights_summarize_demand_without_a_candidate_profile() -> None:
     )
 
     assert no_match_response.status_code == 404
+
+
+def test_market_insights_are_worked_out_once_for_bundled_datasets(monkeypatch) -> None:
+    """
+    Every Market Insights view asks for these, and working them out takes
+    seconds on the production server. A bundled dataset cannot change while
+    the API runs. A database one can, so its answer is never kept.
+    """
+    jobs_df = analysis_service.load_api_jobs()
+    loads: list[str] = []
+
+    def count_load(dataset_name):
+        loads.append(dataset_name)
+        return dataset_name, jobs_df
+
+    monkeypatch.setattr(market_insights_service, "load_jobs_for_analysis", count_load)
+    market_insights_service.bundled_market_insights.cache_clear()
+
+    def ask(dataset_name: str, top_n: int) -> dict:
+        response = client.post(
+            "/market-insights", json={"dataset_name": dataset_name, "top_n": top_n}
+        )
+        assert response.status_code == 200
+        return response.json()
+
+    try:
+        assert ask("local_sample", 3) == ask("local_sample", 3)
+        assert loads == ["local_sample"]
+
+        # A different question is not answered from the first one's result.
+        assert len(ask("local_sample", 1)["skill_demand"]) == 1
+        assert loads == ["local_sample", "local_sample"]
+
+        ask("from_database", 3)
+        ask("from_database", 3)
+        assert loads[2:] == ["from_database", "from_database"]
+    finally:
+        market_insights_service.bundled_market_insights.cache_clear()
 
 
 def test_analyze_supports_free_text_search_without_target_roles() -> None:

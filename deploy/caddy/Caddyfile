@@ -40,3 +40,25 @@
         reverse_proxy frontend:3000
     }
 }
+
+# MerchQL is a separate project with its own containers and database. It shares
+# this server and the edge network. JobLens keeps working if it is stopped.
+merchql.duckdns.org {
+    encode zstd gzip
+
+    # Its largest request is one short question.
+    request_body {
+        max_size 16KB
+    }
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+        -Server
+    }
+
+    reverse_proxy merchql-web:8000
+}

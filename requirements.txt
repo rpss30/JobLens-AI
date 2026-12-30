@@ -33,7 +33,7 @@ pillow==13.0.0
 plotly==6.7.0
 pluggy==1.6.0
 protobuf==7.34.1
-pyarrow==23.0.1
+pyarrow==26.0.1
 pydantic==2.13.1
 pydantic_core==2.46.1
 pydeck==0.9.1

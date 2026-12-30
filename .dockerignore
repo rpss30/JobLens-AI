@@ -7,6 +7,11 @@ __pycache__
 .git
 .github
 
+# The frontend builds its own image from frontend/. Its local install and build
+# output would otherwise be copied into the Python image, and scanned with it.
+**/node_modules
+**/.next
+
 # Terraform keeps provider binaries for the host platform under .terraform. They
 # are gitignored, so CI never sees them, but a local build would copy a macOS
 # provider binary into a Linux image: dead weight that also carries its own CVEs.

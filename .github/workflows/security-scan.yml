@@ -79,3 +79,39 @@ jobs:
           name: container-security-report
           path: deploy/security-reports/trivy-image.json
           if-no-files-found: ignore
+
+  # A separate job so both images are always reported: a finding in one does
+  # not stop the other from being scanned.
+  frontend-container-security:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build frontend image
+        run: |
+          docker build -t joblens-frontend-security-scan:${{ github.sha }} ./frontend
+
+      - name: Scan frontend image
+        run: |
+          mkdir -p deploy/security-reports
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD/deploy/security-reports:/reports" \
+            aquasec/trivy:latest \
+            image \
+            --exit-code 1 \
+            --ignore-unfixed \
+            --severity HIGH,CRITICAL \
+            --format json \
+            --output /reports/trivy-frontend-image.json \
+            joblens-frontend-security-scan:${{ github.sha }}
+
+      - name: Upload frontend security report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-container-security-report
+          path: deploy/security-reports/trivy-frontend-image.json
+          if-no-files-found: ignore

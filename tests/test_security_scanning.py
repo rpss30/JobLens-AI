@@ -151,8 +151,16 @@ def test_security_scan_workflow_runs_python_and_container_jobs() -> None:
     assert "deploy/scripts/run_security_scans.sh" in workflow
     assert "RUN_TRIVY_IMAGE_SCAN=false" in workflow
     assert "docker build -t joblens-security-scan:${{ github.sha }} ." in workflow
-    assert "aquasec/trivy:latest" in workflow
-    assert "--severity HIGH,CRITICAL" in workflow
+    assert "frontend-container-security:" in workflow
+    assert (
+        "docker build -t joblens-frontend-security-scan:${{ github.sha }} ./frontend"
+        in workflow
+    )
+    # Both images are scanned, and under the same rules.
+    assert workflow.count("aquasec/trivy:latest") == 2
+    assert workflow.count("--severity HIGH,CRITICAL") == 2
+    assert workflow.count("--ignore-unfixed") == 2
+    assert workflow.count("--exit-code 1") == 2
     assert "actions/upload-artifact@v4" in workflow
 
 

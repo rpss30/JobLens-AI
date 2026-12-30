@@ -75,6 +75,12 @@ docker compose --env-file "${DEPLOY_ENV_FILE}" -f docker-compose.prod.yml run --
 docker compose --env-file "${DEPLOY_ENV_FILE}" -f docker-compose.prod.yml run --rm -T django-ops python -m django_ops.manage bootstrap_ops_roles < /dev/null
 
 docker compose --env-file "${DEPLOY_ENV_FILE}" -f docker-compose.prod.yml up -d
+
+# Compose leaves Caddy running when only its Caddyfile changed, so it has to be
+# told to read the file again. Caddy checks the file first: a broken one fails
+# the deploy here and the old configuration keeps serving.
+docker compose --env-file "${DEPLOY_ENV_FILE}" -f docker-compose.prod.yml exec -T caddy caddy reload --config /etc/caddy/Caddyfile < /dev/null
+
 docker compose --env-file "${DEPLOY_ENV_FILE}" -f docker-compose.prod.yml ps
 
 # Every deploy leaves the previous image generation dangling and adds to the

@@ -92,7 +92,10 @@ jobs:
           git switch -c "$BRANCH_NAME"
           git add data/processed/early_career_global_jobs.csv \
                   data/raw/simplify_new_grad_jobs.csv
-          git commit -m "refresh early career jobs dataset"
+          # The next steps merge this branch within seconds, so checks started on
+          # its pull request would find it gone and be recorded as failures.
+          # The suite has already run above.
+          git commit -m "refresh early career jobs dataset" -m "[skip ci]"
           git push origin "$BRANCH_NAME"
 
       - name: Build pull request summary

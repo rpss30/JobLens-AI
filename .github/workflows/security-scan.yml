@@ -14,13 +14,6 @@ permissions:
 
 jobs:
   python-security:
-    # The refresh opens its snapshot pull request from an automation branch
-    # and deletes that branch the moment it merges, so these runs lose their
-    # ref before a runner claims them and are recorded as failures having
-    # executed nothing. The refresh already runs this suite inline before it
-    # opens the pull request, so re-running it here proves nothing and only
-    # teaches the Actions list that red means nothing.
-    if: ${{ !startsWith(github.head_ref, 'automation/') }}
     runs-on: ubuntu-latest
 
     steps:
@@ -54,13 +47,6 @@ jobs:
           if-no-files-found: ignore
 
   container-security:
-    # The refresh opens its snapshot pull request from an automation branch
-    # and deletes that branch the moment it merges, so these runs lose their
-    # ref before a runner claims them and are recorded as failures having
-    # executed nothing. The refresh already runs this suite inline before it
-    # opens the pull request, so re-running it here proves nothing and only
-    # teaches the Actions list that red means nothing.
-    if: ${{ !startsWith(github.head_ref, 'automation/') }}
     runs-on: ubuntu-latest
 
     steps:

@@ -157,7 +157,10 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$BRANCH_NAME"
           git add data/processed/canada_jobs_snapshot.csv
-          git commit -m "refresh canada jobs snapshot"
+          # The next steps merge this branch within seconds, so checks started on
+          # its pull request would find it gone and be recorded as failures.
+          # The suite has already run above.
+          git commit -m "refresh canada jobs snapshot" -m "[skip ci]"
           git push origin "$BRANCH_NAME"
 
       - name: Build pull request summary

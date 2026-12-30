@@ -40,10 +40,13 @@ def groq_answer(*skills: str) -> SimpleNamespace:
 @pytest.fixture
 def groq(monkeypatch) -> SimpleNamespace:
     """Stand in for the network call only, so the real retry rules still run."""
-    fake = SimpleNamespace(asked=[], answers={})
+    fake = SimpleNamespace(asked=[], answers={}, models=set())
 
-    def fake_extract(*, title: str, description: str) -> SimpleNamespace:
+    def fake_extract(
+        *, title: str, description: str, model: str | None = None
+    ) -> SimpleNamespace:
         fake.asked.append(description)
+        fake.models.add(model)
         answer = fake.answers.get(description, groq_answer("python", "api design"))
 
         if isinstance(answer, Exception):
@@ -107,6 +110,8 @@ def test_relabelling_replaces_the_whole_label_and_never_pays_twice(
         assert reason in kept["skill_extraction_error"]
 
     assert groq.asked == ["Python.", "Our values.", "Python again.", "Python again."]
+    # Named on every call, so neither .env nor a fallback can swap the teacher.
+    assert groq.models == {"openai/gpt-oss-120b"}
 
 
 def test_relabelling_stops_before_the_budget_and_a_dry_run_asks_nothing(
@@ -141,8 +146,16 @@ def test_relabelling_stops_before_the_budget_and_a_dry_run_asks_nothing(
         assert groq.asked == ["a" * 400]
 
 
-def test_relabelling_stops_at_the_daily_limit_without_blaming_the_posting(
-    groq, tmp_path
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        DAILY_LIMIT_MESSAGE,
+        "No configured Groq model is available. Tried: openai/gpt-oss-120b.",
+    ],
+    ids=["daily limit", "model retired"],
+)
+def test_relabelling_stops_when_groq_refuses_without_blaming_the_posting(
+    groq, tmp_path, refusal
 ) -> None:
     """Every later request would be refused too, and none was ever read."""
     dataset_path = tmp_path / "jobs.csv"
@@ -153,7 +166,7 @@ def test_relabelling_stops_at_the_daily_limit_without_blaming_the_posting(
             dictionary_row("never asked", "c" * 1200),
         ]
     ).to_csv(dataset_path, index=False)
-    groq.answers = {"b" * 800: RuntimeError(DAILY_LIMIT_MESSAGE)}
+    groq.answers = {"b" * 800: RuntimeError(refusal)}
 
     relabel_jobs_with_groq.main(dataset_path=dataset_path, delay_seconds=0)
 

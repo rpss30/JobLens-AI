@@ -67,6 +67,10 @@ git checkout --force "${rollback_ref}"
 docker compose --env-file "${DEPLOY_ENV_FILE}" -f docker-compose.prod.yml config -q
 docker compose --env-file "${DEPLOY_ENV_FILE}" -f docker-compose.prod.yml build
 docker compose --env-file "${DEPLOY_ENV_FILE}" -f docker-compose.prod.yml up -d
+
+# Caddy does not notice a changed Caddyfile by itself.
+docker compose --env-file "${DEPLOY_ENV_FILE}" -f docker-compose.prod.yml exec -T caddy caddy reload --config /etc/caddy/Caddyfile < /dev/null
+
 docker compose --env-file "${DEPLOY_ENV_FILE}" -f docker-compose.prod.yml ps
 
 echo "Rolled back application code to ${rollback_ref}."

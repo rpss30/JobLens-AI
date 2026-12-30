@@ -100,6 +100,28 @@ def test_rollback_script_restarts_without_database_downgrades() -> None:
     assert "django_ops.manage migrate" not in script
 
 
+def test_deploy_and_rollback_make_caddy_read_its_new_configuration() -> None:
+    """Compose leaves a running container alone when only a mounted file changed.
+
+    A new site was merged and deployed successfully, and Caddy went on serving
+    its old configuration until somebody reloaded it by hand.
+    """
+    reload = "exec -T caddy caddy reload --config /etc/caddy/Caddyfile < /dev/null"
+
+    for path in [DEPLOY_SCRIPT, ROLLBACK_SCRIPT]:
+        script = read_file(path)
+
+        assert reload in script, path.name
+        assert script.index("docker-compose.prod.yml up -d\n") < script.index(reload)
+
+    # Git replaces a changed file rather than editing it, so a container that
+    # mounts the file itself keeps the old one however often it is reloaded.
+    compose = read_file(ROOT_DIR / "docker-compose.prod.yml")
+
+    assert "- ./deploy/caddy:/etc/caddy:ro" in compose
+    assert "./deploy/caddy/Caddyfile:" not in compose
+
+
 def test_health_script_checks_edge_api_and_operations_routes() -> None:
     script = read_file(HEALTH_SCRIPT)
 

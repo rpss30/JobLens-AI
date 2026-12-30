@@ -25,6 +25,14 @@ RUN npm run build
 
 FROM node:24-alpine AS runner
 
+# The server only needs the node binary, so drop the package managers the base
+# image ships along with the vulnerable packages they bundle. The upgrade picks
+# up Alpine fixes released since the base image was built.
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/local/lib/node_modules /opt/yarn-* \
+        /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+        /usr/local/bin/yarn /usr/local/bin/yarnpkg
+
 WORKDIR /app
 
 ENV NODE_ENV=production

@@ -6,10 +6,14 @@ hand-labelled cases the dictionary reaches 78.1% recall against Groq's 88.1%
 at the same precision, so the labels a distillation trains on should come
 from the stronger one.
 
-Three things this has to respect, because the account allows 200,000 tokens
-a day and one full pass over both datasets costs about 549,000:
+Four things this has to respect, because the account allows 200,000 tokens
+and 100 requests a day, and one full pass over both datasets costs about
+549,000 tokens:
 
-- A token budget it stops at, estimated before each call rather than after.
+- A token budget and a request budget it stops at, checked before each call
+  rather than after. Short postings run out of requests first.
+- Groq's own daily limit, which other work on the account also draws on. Once
+  it is reached every later request is refused too, so the run ends there.
 - A checkpoint written after every posting, so a run that stops has spent
   nothing it cannot keep.
 - Resumption: a posting already carrying a Groq label is skipped, so the
@@ -38,6 +42,9 @@ from src.skill_extraction.schema import DESCRIPTION_CHARACTER_BUDGET
 
 GROQ_PROVIDER = "groq"
 DEFAULT_TOKEN_BUDGET = 150_000
+# Short of the 100 a day the account allows, so that the weekly Canada refresh
+# still has some to spend.
+DEFAULT_REQUEST_BUDGET = 90
 # Measured rather than guessed: the Canada refresh of 61 postings was
 # predicted at ~131,000 tokens this way and consumed about that.
 PROMPT_OVERHEAD_TOKENS = 800
@@ -54,6 +61,25 @@ def estimate_tokens(description: str) -> int:
 def needs_relabelling(row: pd.Series) -> bool:
     """Whether this posting still carries a label from something else."""
     return text_or_blank(row.get("skill_extraction_provider")).strip() != GROQ_PROVIDER
+
+
+def groq_found_nothing(row: pd.Series) -> bool:
+    """Whether Groq has already read this posting and found no skills in it.
+
+    Asking again sends the same text at temperature zero, so it pays for the
+    same answer. A posting that failed any other way never got a usable
+    answer, and is worth another try.
+    """
+    return "returned no skills" in text_or_blank(row.get("skill_extraction_error"))
+
+
+def is_daily_limit(error: str) -> bool:
+    """Whether Groq refused because the day's allowance is used up.
+
+    A per-minute limit is different: it clears in seconds, and the extractor
+    already waits it out.
+    """
+    return "rate limit" in error.lower() and "per day" in error.lower()
 
 
 def relabelling_priority(row: pd.Series) -> tuple[int, int, int]:
@@ -81,6 +107,7 @@ def main(
     *,
     dataset_path: Path,
     token_budget: int = DEFAULT_TOKEN_BUDGET,
+    request_budget: int = DEFAULT_REQUEST_BUDGET,
     delay_seconds: float = 1.0,
     dry_run: bool = False,
 ) -> None:
@@ -105,24 +132,28 @@ def main(
 
         jobs_df[column] = jobs_df[column].astype("object")
 
-    pending = [
+    unlabelled = [
         index for index, row in jobs_df.iterrows() if needs_relabelling(row)
+    ]
+    pending = [
+        index for index in unlabelled if not groq_found_nothing(jobs_df.loc[index])
     ]
     pending.sort(key=lambda index: relabelling_priority(jobs_df.loc[index]))
 
-    already = len(jobs_df) - len(pending)
+    already = len(jobs_df) - len(unlabelled)
     print(f"{dataset_path}: {len(jobs_df)} postings, {already} already Groq-labelled")
-    print(f"budget {token_budget:,} tokens\n")
+    print(f"{len(unlabelled) - len(pending)} skipped: Groq found no skills in them")
+    print(f"budget {token_budget:,} tokens and {request_budget} requests\n")
 
     spent = 0
+    requests = 0
     relabelled = 0
-    planned = 0
 
     for index in pending:
         row = jobs_df.loc[index]
         cost = estimate_tokens(row.get("description"))
 
-        if spent + cost > token_budget:
+        if spent + cost > token_budget or requests >= request_budget:
             print(
                 f"\nStopping before '{str(row.get('title'))[:40]}': "
                 f"it would take this run past its budget."
@@ -130,14 +161,23 @@ def main(
             break
 
         if dry_run:
-            planned += 1
+            requests += 1
             spent += cost
             continue
 
         result = extract_skills_groq_first(
             title=text_or_blank(row.get("title")),
             description=text_or_blank(row.get("description")),
+            # One request a posting, so that the request budget means what it
+            # says. A posting that failed is picked up by the next run.
+            max_attempts=1,
         )
+
+        if result.provider != GROQ_PROVIDER and is_daily_limit(result.error):
+            print("\nStopping: Groq's daily limit is used up. Run again tomorrow.")
+            break
+
+        requests += 1
         spent += cost
 
         if result.provider == GROQ_PROVIDER:
@@ -165,12 +205,22 @@ def main(
             time.sleep(delay_seconds)
 
     if dry_run:
-        print(f"Would re-label {planned} postings for about {spent:,} tokens.")
+        print(
+            f"Would re-label {requests} postings for about {spent:,} tokens, "
+            f"one request each."
+        )
         return
 
-    remaining = sum(1 for _, row in jobs_df.iterrows() if needs_relabelling(row))
-    print(f"\nRe-labelled {relabelled} postings for about {spent:,} tokens.")
-    print(f"{remaining} still carry a non-Groq label; run again to continue.")
+    remaining = sum(
+        1
+        for _, row in jobs_df.iterrows()
+        if needs_relabelling(row) and not groq_found_nothing(row)
+    )
+    print(
+        f"\nRe-labelled {relabelled} postings for about {spent:,} tokens "
+        f"and {requests} requests."
+    )
+    print(f"{remaining} still to ask Groq about; run again to continue.")
 
 
 if __name__ == "__main__":
@@ -179,6 +229,7 @@ if __name__ == "__main__":
     )
     parser.add_argument("--dataset-path", type=Path, required=True)
     parser.add_argument("--token-budget", type=int, default=DEFAULT_TOKEN_BUDGET)
+    parser.add_argument("--request-budget", type=int, default=DEFAULT_REQUEST_BUDGET)
     parser.add_argument("--delay-seconds", type=float, default=1.0)
     parser.add_argument(
         "--dry-run",
@@ -190,6 +241,7 @@ if __name__ == "__main__":
     main(
         dataset_path=arguments.dataset_path,
         token_budget=arguments.token_budget,
+        request_budget=arguments.request_budget,
         delay_seconds=arguments.delay_seconds,
         dry_run=arguments.dry_run,
     )

@@ -1,10 +1,14 @@
 from collections import Counter
+from functools import lru_cache
 
 import pandas as pd
 
 from src.api.errors import ApiError
 from src.api.schemas import MarketInsightsRequest, MarketInsightsResponse
-from src.api.services.analysis_service import load_jobs_for_analysis
+from src.api.services.analysis_service import (
+    LOCAL_DATASET_LOADERS,
+    load_jobs_for_analysis,
+)
 from src.analysis.job_services import filter_jobs
 from src.analysis.companies import company_domain
 from src.analysis.job_services import parse_extracted_skills_value
@@ -161,7 +165,28 @@ def get_role_distribution(jobs_df: pd.DataFrame, top_n: int) -> list[dict]:
 
 
 def get_market_insights(request: MarketInsightsRequest) -> MarketInsightsResponse:
-    """Return market-level skill, location, and employer demand for a job slice."""
+    """Return market-level skill, location, and employer demand for a job slice.
+
+    Only bundled datasets are answered from memory. They are files inside the
+    image, so a new one arrives with a new process and an empty cache, while a
+    database dataset can change under a running one.
+    """
+    if request.dataset_name in LOCAL_DATASET_LOADERS:
+        return bundled_market_insights(request.model_dump_json())
+
+    return build_market_insights(request)
+
+
+@lru_cache(maxsize=64)
+def bundled_market_insights(request_json: str) -> MarketInsightsResponse:
+    """Remember each distinct question, keyed by the whole request as text."""
+    return build_market_insights(
+        MarketInsightsRequest.model_validate_json(request_json)
+    )
+
+
+def build_market_insights(request: MarketInsightsRequest) -> MarketInsightsResponse:
+    """Work the insights out from the dataset."""
     dataset_name, jobs_df = load_jobs_for_analysis(request.dataset_name)
 
     filtered_jobs = filter_jobs(

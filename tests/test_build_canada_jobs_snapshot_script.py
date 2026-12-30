@@ -17,7 +17,7 @@ def test_extract_skills_groq_first_uses_groq(monkeypatch):
     monkeypatch.setattr(
         build_canada_jobs_snapshot,
         "extract_skills_with_groq",
-        lambda title, description: FakeGroqResult(),
+        lambda title, description, model=None: FakeGroqResult(),
     )
 
     result = build_canada_jobs_snapshot.extract_skills_groq_first(
@@ -56,7 +56,7 @@ def test_extract_skills_groq_first_waits_out_rate_limits_without_spending_attemp
     ]
     sleeps: list[float] = []
 
-    def fake_extract(title, description):
+    def fake_extract(title, description, model=None):
         response = responses.pop(0)
 
         if isinstance(response, Exception):
@@ -99,7 +99,7 @@ def test_extract_skills_groq_first_falls_back_after_failures(monkeypatch):
     monkeypatch.setattr(
         build_canada_jobs_snapshot,
         "extract_skills_with_groq",
-        lambda title, description: (_ for _ in ()).throw(
+        lambda title, description, model=None: (_ for _ in ()).throw(
             RuntimeError("Groq unavailable")
         ),
     )

@@ -142,8 +142,13 @@ def extract_skills_groq_first(
     max_attempts: int = 2,
     retry_delay_seconds: int = 3,
     max_rate_limit_waits: int = 3,
+    model: str | None = None,
 ) -> SnapshotSkillExtractionResult:
-    """Use Groq for complete descriptions, with deterministic emergency fallback."""
+    """Use Groq for complete descriptions, with deterministic emergency fallback.
+
+    A named model is used alone. Without one, the configured model is tried
+    first and then its fallbacks.
+    """
     errors: list[str] = []
     attempt = 0
     rate_limit_waits = 0
@@ -155,6 +160,7 @@ def extract_skills_groq_first(
             result = extract_skills_with_groq(
                 title=title,
                 description=description,
+                model=model,
             )
 
             if result.skills:

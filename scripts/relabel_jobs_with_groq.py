@@ -41,6 +41,10 @@ from src.ingestion.canada_locations import text_or_blank
 from src.skill_extraction.schema import DESCRIPTION_CHARACTER_BUDGET
 
 GROQ_PROVIDER = "groq"
+# Named here rather than read from the environment. Every label has to come
+# from one teacher, and a run that quietly fell back to gpt-oss-20b answered
+# 30 postings of 59 in a different style and failed on the other 29.
+TEACHER_MODEL = "openai/gpt-oss-120b"
 DEFAULT_TOKEN_BUDGET = 150_000
 # Short of the 100 a day the account allows, so that the weekly Canada refresh
 # still has some to spend.
@@ -73,13 +77,16 @@ def groq_found_nothing(row: pd.Series) -> bool:
     return "returned no skills" in text_or_blank(row.get("skill_extraction_error"))
 
 
-def is_daily_limit(error: str) -> bool:
-    """Whether Groq refused because the day's allowance is used up.
+def refuses_every_posting(error: str) -> bool:
+    """Whether Groq would refuse the rest of the run for the same reason.
 
-    A per-minute limit is different: it clears in seconds, and the extractor
-    already waits it out.
+    That is a day's allowance used up, or the model withdrawn. A per-minute
+    limit is different: it clears in seconds, and the extractor already waits
+    it out.
     """
-    return "rate limit" in error.lower() and "per day" in error.lower()
+    daily_limit = "rate limit" in error.lower() and "per day" in error.lower()
+
+    return daily_limit or "No configured Groq model is available" in error
 
 
 def relabelling_priority(row: pd.Series) -> tuple[int, int, int]:
@@ -143,6 +150,7 @@ def main(
     already = len(jobs_df) - len(unlabelled)
     print(f"{dataset_path}: {len(jobs_df)} postings, {already} already Groq-labelled")
     print(f"{len(unlabelled) - len(pending)} skipped: Groq found no skills in them")
+    print(f"model {TEACHER_MODEL}")
     print(f"budget {token_budget:,} tokens and {request_budget} requests\n")
 
     spent = 0
@@ -171,10 +179,11 @@ def main(
             # One request a posting, so that the request budget means what it
             # says. A posting that failed is picked up by the next run.
             max_attempts=1,
+            model=TEACHER_MODEL,
         )
 
-        if result.provider != GROQ_PROVIDER and is_daily_limit(result.error):
-            print("\nStopping: Groq's daily limit is used up. Run again tomorrow.")
+        if result.provider != GROQ_PROVIDER and refuses_every_posting(result.error):
+            print(f"\nStopping, Groq would refuse the rest too: {result.error}")
             break
 
         requests += 1

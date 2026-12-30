@@ -139,6 +139,16 @@ def test_caddy_routes_api_ops_and_frontend_paths():
     assert "max_size 5MB" in caddyfile
 
 
+def test_caddy_keeps_the_merchql_site_apart_from_joblens():
+    caddyfile = CADDYFILE_PATH.read_text()
+    joblens_site, merchql_site = caddyfile.split("\nmerchql.duckdns.org {")
+
+    assert "merchql" not in joblens_site
+    assert "reverse_proxy merchql-web:8000" in merchql_site
+    assert "max_size 16KB" in merchql_site
+    assert "Strict-Transport-Security" in merchql_site
+
+
 def test_browser_facing_next_routes_stay_clear_of_the_proxied_api_prefix():
     """Caddy forwards /api/* to FastAPI, so a Next.js route handler under /api
     would be shadowed by the reverse proxy and never receive the request."""

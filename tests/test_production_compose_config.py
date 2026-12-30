@@ -201,3 +201,14 @@ def test_frontend_image_serves_a_standalone_production_build():
     # Local env files must never be baked into the published image.
     assert ".env" in dockerignore
     assert "node_modules" in dockerignore
+
+
+def test_next_compresses_its_own_pages_so_loading_states_are_not_held_back():
+    """
+    Caddy's encoder keeps a page's loading state until the slow part of the
+    page is ready, so a click seemed to do nothing for seconds. Next sends each
+    part as it is ready, and Caddy passes on what is already compressed.
+    """
+    next_config = (ROOT_DIR / "frontend" / "next.config.ts").read_text(encoding="utf-8")
+
+    assert "compress: true" in next_config

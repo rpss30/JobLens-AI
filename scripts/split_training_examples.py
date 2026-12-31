@@ -8,6 +8,9 @@ and never appear here.
 Near-copies are dropped first, because employers repost one advert for several
 cities, and a model tested on a copy of a posting it learned has seen the answer.
 Each company goes to one side only, since its postings share their wording.
+
+Once the split exists, new postings only ever join training. Validation stays as
+it was, so that two models can be compared on the same postings.
 """
 
 from __future__ import annotations
@@ -106,6 +109,35 @@ def split_by_company(
     return training, validation
 
 
+def add_new_postings(
+    examples: Iterable[dict[str, object]],
+    training: list[dict[str, object]],
+    validation: list[dict[str, object]],
+    *,
+    test_texts: Iterable[str],
+) -> list[dict[str, object]]:
+    """Return training with every new posting that is safe to learn from."""
+    used = {example["job_id"] for example in training + validation}
+    validation_companies = {example["company"] for example in validation}
+    new = [
+        example
+        for example in examples
+        if example["job_id"] not in used
+        and example["company"] not in validation_companies
+    ]
+    used_texts = [str(example["description"]) for example in training + validation]
+
+    return training + drop_near_copies(new, test_texts=[*test_texts, *used_texts])
+
+
+def read_split(path: Path) -> list[dict[str, object]]:
+    if not path.exists():
+        return []
+
+    with path.open(encoding="utf-8") as handle:
+        return [json.loads(line) for line in handle]
+
+
 def describe(name: str, examples: list[dict[str, object]]) -> str:
     companies = {example["company"] for example in examples}
     roles = Counter(str(example["role_category"]) for example in examples)
@@ -115,16 +147,27 @@ def describe(name: str, examples: list[dict[str, object]]) -> str:
 
 def main(*, examples_path: Path, output_dir: Path) -> None:
     examples = load_training_examples(examples_path)
-    kept = drop_near_copies(
-        examples,
-        test_texts=[
-            case.description
-            for case in load_skill_extraction_eval_cases(HAND_CHECKED_PATH)
-        ],
-    )
-    training, validation = split_by_company(kept)
+    test_texts = [
+        case.description
+        for case in load_skill_extraction_eval_cases(HAND_CHECKED_PATH)
+    ]
+    training = read_split(output_dir / "train.jsonl")
+    validation = read_split(output_dir / "validation.jsonl")
 
-    print(f"{len(examples)} examples, {len(examples) - len(kept)} near-copies dropped")
+    if validation:
+        before = len(training)
+        training = add_new_postings(
+            examples, training, validation, test_texts=test_texts
+        )
+        print(f"{len(training) - before} new postings added to training")
+    else:
+        kept = drop_near_copies(examples, test_texts=test_texts)
+        training, validation = split_by_company(kept)
+        print(
+            f"{len(examples)} examples, "
+            f"{len(examples) - len(kept)} near-copies dropped"
+        )
+
     output_dir.mkdir(parents=True, exist_ok=True)
 
     for name, postings in (("train", training), ("validation", validation)):

@@ -1,4 +1,5 @@
 from scripts.split_training_examples import (
+    add_new_postings,
     drop_near_copies,
     split_by_company,
 )
@@ -55,3 +56,21 @@ def test_split_keeps_each_company_on_one_side_and_repeats_exactly():
         example["company"] for example in validation
     }
     assert split_by_company(list(reversed(examples))) == (training, validation)
+
+
+def test_new_postings_join_training_and_leave_validation_alone():
+    """Two training runs can only be compared if both are checked on one set."""
+    training = [build_example(1, "A")]
+    validation = [build_example(2, "B")]
+    examples = [
+        *training,
+        *validation,
+        build_example(3, "C"),
+        # Its company is in validation, so learning from it would give hints.
+        build_example(4, "B"),
+        build_example(5, "D", validation[0]["description"] + " Toronto"),
+    ]
+
+    grown = add_new_postings(examples, training, validation, test_texts=[])
+
+    assert [example["job_id"] for example in grown] == ["job-1", "job-3"]

@@ -110,3 +110,12 @@ def test_pull_requests_into_staging_get_the_same_checks_as_main() -> None:
         branches = pull_request.split("branches:\n", 1)[1].splitlines()[:2]
 
         assert [line.strip() for line in branches] == ["- main", "- staging"]
+
+
+def test_stack_check_leaves_the_rest_of_the_runner_its_ports() -> None:
+    """GitHub's runners sometimes hold port 443 on another local address."""
+    workflow_text = STACK_WORKFLOW_PATH.read_text(encoding="utf-8")
+
+    assert "-f docker-compose.prod.yml -f .ci-ports.yml" in workflow_text
+    assert "ports: !override" in workflow_text
+    assert '- "127.0.0.1:443:443"' in workflow_text

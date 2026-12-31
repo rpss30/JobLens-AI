@@ -127,39 +127,46 @@ def test_prepare_canada_jobs_with_metrics_counts_dedup_rejections():
     assert metrics["dedup_rejected_count"] == 1
 
 
-def test_select_balanced_jobs_limits_company_and_includes_role_categories():
-    jobs = [
+def make_software_jobs(*employers: tuple[str, str]) -> list[dict[str, object]]:
+    return [
         {
             "job_id": str(index),
             "company": company,
             "location": location,
-            "title": title,
-            "role_category": category,
-            "date_posted": f"2026-06-{10 + index:02d}",
+            "title": "Software Engineer",
+            "role_category": "Software Engineering",
+            "date_posted": f"2026-06-{28 - index:02d}",
         }
-        for index, (company, location, title, category) in enumerate(
-            [
-                ("A", "Toronto, ON", "Data Engineer", "Data Engineering"),
-                ("A", "Toronto, ON", "Data Engineer II", "Data Engineering"),
-                ("B", "Vancouver, BC", "Software Engineer", "Software Engineering"),
-                ("C", "Montreal, QC", "Data Scientist", "Data Science"),
-            ]
-        )
+        for index, (company, location) in enumerate(employers)
     ]
 
-    selected = select_balanced_jobs(
-        jobs,
-        max_jobs=4,
-        max_per_company=1,
-        max_per_location=2,
-    )
 
-    assert len(selected) == 3
+def test_select_balanced_jobs_includes_every_role_when_places_are_short():
+    jobs = make_software_jobs(*[("A", "Toronto, ON")] * 5)
+    jobs.append({**jobs[-1], "job_id": "data", "role_category": "Data Science"})
+
+    selected = select_balanced_jobs(jobs, max_jobs=2)
+
     assert {job["role_category"] for job in selected} == {
-        "Data Engineering",
         "Data Science",
         "Software Engineering",
     }
+
+
+def test_select_balanced_jobs_prefers_new_employers_when_places_are_short():
+    jobs = make_software_jobs(
+        *[("A", "Toronto, ON")] * 5, ("B", "Toronto, ON"), ("C", "Vancouver, BC")
+    )
+
+    selected = select_balanced_jobs(jobs, max_jobs=3)
+
+    assert {job["company"] for job in selected} == {"A", "B", "C"}
+
+
+def test_select_balanced_jobs_keeps_one_employers_jobs_when_there_is_room():
+    jobs = make_software_jobs(*[("A", "Toronto, ON")] * 20)
+
+    assert len(select_balanced_jobs(jobs)) == 20
 
 
 @pytest.mark.parametrize(

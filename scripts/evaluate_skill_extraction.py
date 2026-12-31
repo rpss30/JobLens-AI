@@ -43,6 +43,7 @@ SkillExtractor = Callable[[str, str], list[str]]
 
 DICTIONARY_PROVIDER = "dictionary"
 GROQ_PROVIDER = "groq"
+SAVED_GROQ_PROVIDER = "saved_groq"
 
 
 def build_dictionary_extractor() -> SkillExtractor:
@@ -60,9 +61,25 @@ def build_groq_extractor() -> SkillExtractor:
     return extract
 
 
+def build_saved_groq_extractor() -> SkillExtractor:
+    """Score the labels Groq has already given, which costs no quota.
+
+    Only works on postings in the training file, such as the hand-checked ones.
+    """
+    from scripts.collect_training_examples import DEFAULT_OUTPUT_PATH, load_examples
+
+    skills_by_text = {
+        example["description"]: example["skills"]
+        for example in load_examples(DEFAULT_OUTPUT_PATH).values()
+    }
+
+    return lambda title, description: list(skills_by_text[description])
+
+
 PROVIDER_BUILDERS: dict[str, Callable[[], SkillExtractor]] = {
     DICTIONARY_PROVIDER: build_dictionary_extractor,
     GROQ_PROVIDER: build_groq_extractor,
+    SAVED_GROQ_PROVIDER: build_saved_groq_extractor,
 }
 
 

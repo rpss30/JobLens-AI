@@ -1,3 +1,5 @@
+import pandas as pd
+
 from scripts import build_canada_jobs_snapshot
 from src.skill_extraction.schema import ExtractedSkill
 
@@ -213,6 +215,30 @@ def test_process_selected_jobs_reuses_skills_with_current_source_metadata(
     assert rows[0]["fetched_at"] == "2026-06-21T00:00:00+00:00"
     assert rows[0]["skill_extraction_model"] == "llama-reused"
     assert rows[0]["skill_extraction_confidence"] == 0.88
+
+
+def test_load_existing_extractions_retries_dictionary_labels(tmp_path):
+    snapshot_path = tmp_path / "snapshot.csv"
+    pd.DataFrame(
+        [
+            {
+                "job_id": "job-groq",
+                "skills_text": "python",
+                "skill_extraction_provider": "groq",
+            },
+            {
+                "job_id": "job-dictionary",
+                "skills_text": "python",
+                "skill_extraction_provider": "deterministic_fallback",
+            },
+        ]
+    ).to_csv(snapshot_path, index=False)
+
+    existing_rows = build_canada_jobs_snapshot.load_existing_extractions(
+        snapshot_path
+    )
+
+    assert set(existing_rows) == {"job-groq"}
 
 
 def test_process_selected_jobs_reextracts_changed_descriptions(monkeypatch):

@@ -1,6 +1,10 @@
 import pandas as pd
 
-from src.analysis.job_services import filter_jobs, load_processed_jobs_from_csv
+from src.analysis.job_services import (
+    CANADA_JOBS_SNAPSHOT_PATH,
+    filter_jobs,
+    load_processed_jobs_from_csv,
+)
 from src.matching.match_engine import (
     build_skill_match_map,
     get_skill_similarity,
@@ -11,7 +15,6 @@ from src.matching.match_engine import (
 from src.matching.skill_requirements import classify_job_skill_requirements
 
 
-CANADA_SNAPSHOT_PATH = "data/processed/canada_jobs_snapshot.csv"
 SOFTWARE_TARGET_ROLES = [
     "Backend Developer",
     "Backend Engineer",
@@ -171,7 +174,7 @@ def test_limited_sample_role_cannot_outrank_supported_role_for_headline() -> Non
 
 
 def test_canada_software_fit_is_monotonic_and_stable_when_linux_is_added() -> None:
-    jobs_df = load_processed_jobs_from_csv(CANADA_SNAPSHOT_PATH)
+    jobs_df = load_processed_jobs_from_csv(CANADA_JOBS_SNAPSHOT_PATH)
     filtered_jobs_df = filter_jobs(
         df=jobs_df,
         target_roles=SOFTWARE_TARGET_ROLES,

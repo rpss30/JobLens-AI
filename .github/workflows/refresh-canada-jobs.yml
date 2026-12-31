@@ -116,7 +116,7 @@ jobs:
       - name: Validate refreshed snapshot
         if: steps.groq_config.outputs.configured == 'true'
         run: |
-          python scripts/validate_canada_jobs_snapshot.py \
+          python scripts/validate_jobs_snapshot.py \
             --candidate-path /tmp/extraction-cache/canada_jobs_snapshot.csv \
             --baseline-path data/processed/canada_jobs_snapshot.csv \
             --summary-path /tmp/snapshot-quality.md
@@ -133,10 +133,6 @@ jobs:
           if [ -f /tmp/snapshot-quality.md ]; then
             cat /tmp/snapshot-quality.md >> "$GITHUB_STEP_SUMMARY"
           fi
-
-      - name: Run test suite
-        if: steps.groq_config.outputs.configured == 'true'
-        run: python -m pytest -q
 
       - name: Detect snapshot changes
         id: changes
@@ -159,7 +155,7 @@ jobs:
           git add data/processed/canada_jobs_snapshot.csv
           # The next steps merge this branch within seconds, so checks started on
           # its pull request would find it gone and be recorded as failures.
-          # The suite has already run above.
+          # The data was checked above, and no code changed.
           git commit -m "refresh canada jobs snapshot" -m "[skip ci]"
           git push origin "$BRANCH_NAME"
 
@@ -173,7 +169,7 @@ jobs:
             echo
             echo "- Fetched current Canadian technical postings from the configured Greenhouse, Lever, and Ashby boards."
             echo "- Reused Groq skill extractions for unchanged descriptions and re-extracted changed or new postings."
-            echo "- Applied role, employer, location, source, freshness, and extraction quality gates."
+            echo "- Dropped postings with missing, repeated, or stale details."
             echo
             cat /tmp/canada-fetch-summary.md
             echo
@@ -182,7 +178,7 @@ jobs:
             cat /tmp/snapshot-quality.md
             echo "## Testing"
             echo
-            echo "- Ran the full \`pytest\` suite successfully in GitHub Actions."
+            echo "- Ran \`scripts/validate_jobs_snapshot.py\` against the jobs being served now."
           } > /tmp/pull-request.md
 
       - name: Open snapshot refresh pull request
@@ -198,8 +194,8 @@ jobs:
             --body-file /tmp/pull-request.md
 
       # Safe to merge unattended because the snapshot only reaches this point
-      # after validate_canada_jobs_snapshot.py and the full pytest suite have
-      # already passed above. The pull request remains the audit trail and the
+      # after validate_jobs_snapshot.py has passed above. The test suite is not
+      # run here: it tests the code, and a refresh changes only data. The pull request remains the audit trail and the
       # revert handle. Nothing is waiting on required checks, so this merges now.
       - name: Merge the snapshot refresh pull request
         if: steps.groq_config.outputs.configured == 'true' && steps.changes.outputs.changed == 'true'

@@ -11,6 +11,20 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from src.analysis import job_services
+
+# The weekly refresh replaces the packaged datasets, and a test of the code
+# should not fail because a city stopped hiring. These copies never change.
+# Set before any test module is imported, so everything that imports the paths
+# gets these.
+FIXTURES_DIR = ROOT_DIR / "tests" / "fixtures"
+job_services.CANADA_JOBS_SNAPSHOT_PATH = str(
+    FIXTURES_DIR / "canada_jobs_snapshot.csv"
+)
+job_services.EARLY_CAREER_GLOBAL_PATH = str(
+    FIXTURES_DIR / "early_career_global_jobs.csv"
+)
+
 
 @pytest.fixture
 def sample_processed_jobs_df() -> pd.DataFrame:

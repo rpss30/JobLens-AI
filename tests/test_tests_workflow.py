@@ -94,5 +94,7 @@ def test_refresh_pull_requests_never_start_the_checks() -> None:
         push_index = workflow_text.index("git push origin")
 
         assert '-m "[skip ci]"' in workflow_text[commit_index:push_index], name
-        # Nothing else checks the data, so the suite has to run here first.
-        assert workflow_text.index("python -m pytest -q") < commit_index, name
+        # Nothing else checks the data, so it has to be checked here first.
+        assert (
+            workflow_text.index("scripts/validate_jobs_snapshot.py") < commit_index
+        ), name

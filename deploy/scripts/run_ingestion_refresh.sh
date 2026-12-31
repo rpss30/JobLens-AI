@@ -150,7 +150,7 @@ container_exec python scripts/build_canada_jobs_snapshot.py \
 copy_artifacts
 
 current_stage="validate"
-container_exec python scripts/validate_canada_jobs_snapshot.py \
+container_exec python scripts/validate_jobs_snapshot.py \
   --candidate-path "${CANADA_SNAPSHOT_OUTPUT_PATH}" \
   --summary-path "${CONTAINER_RUN_DIR}/canada-validation-summary.md"
 copy_artifacts

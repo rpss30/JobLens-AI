@@ -48,6 +48,11 @@ jobs:
 
       - name: Fetch the current index and rebuild the dataset
         run: |
+          # The build writes over the committed file, so the jobs being served
+          # now are kept aside for the check below to compare against.
+          cp data/processed/early_career_global_jobs.csv \
+            /tmp/early-career-baseline.csv
+
           python scripts/fetch_simplify_new_grad_jobs.py \
             --output-path data/raw/simplify_new_grad_jobs.csv \
             --summary-path /tmp/early-career-fetch-summary.json \
@@ -58,19 +63,24 @@ jobs:
             --summary-path /tmp/early-career-build-summary.json \
             --summary-markdown-path /tmp/early-career-build-summary.md
 
+      - name: Validate refreshed dataset
+        run: |
+          python scripts/validate_jobs_snapshot.py \
+            --candidate-path data/processed/early_career_global_jobs.csv \
+            --baseline-path /tmp/early-career-baseline.csv \
+            --summary-path /tmp/snapshot-quality.md
+
       - name: Publish dataset summary
         if: always()
         run: |
           for summary in /tmp/early-career-fetch-summary.md \
-                         /tmp/early-career-build-summary.md; do
+                         /tmp/early-career-build-summary.md \
+                         /tmp/snapshot-quality.md; do
             if [ -f "$summary" ]; then
               cat "$summary" >> "$GITHUB_STEP_SUMMARY"
               echo >> "$GITHUB_STEP_SUMMARY"
             fi
           done
-
-      - name: Run test suite
-        run: python -m pytest -q
 
       - name: Detect dataset changes
         id: changes
@@ -94,7 +104,7 @@ jobs:
                   data/raw/simplify_new_grad_jobs.csv
           # The next steps merge this branch within seconds, so checks started on
           # its pull request would find it gone and be recorded as failures.
-          # The suite has already run above.
+          # The data was checked above, and no code changed.
           git commit -m "refresh early career jobs dataset" -m "[skip ci]"
           git push origin "$BRANCH_NAME"
 
@@ -114,9 +124,10 @@ jobs:
             echo
             cat /tmp/early-career-build-summary.md
             echo
+            cat /tmp/snapshot-quality.md
             echo "## Testing"
             echo
-            echo "- Ran the full \`pytest\` suite successfully in GitHub Actions."
+            echo "- Ran \`scripts/validate_jobs_snapshot.py\` against the jobs being served now."
           } > /tmp/pull-request.md
 
       - name: Open dataset refresh pull request
@@ -132,7 +143,7 @@ jobs:
             --body-file /tmp/pull-request.md
 
       # Safe to merge unattended for the same reason the Canada refresh is:
-      # the dataset only reaches this point after the full pytest suite has
+      # the dataset only reaches this point after validate_jobs_snapshot.py has
       # passed above. The pull request stays as the audit trail and the revert
       # handle.
       - name: Merge the dataset refresh pull request

@@ -21,13 +21,20 @@ def test_early_career_refresh_runs_on_its_own_day() -> None:
     assert weekday(workflow_text) != weekday(canada_text)
 
 
-def test_early_career_refresh_merges_only_after_the_suite_passes() -> None:
+def test_early_career_refresh_merges_only_after_the_data_is_checked() -> None:
     workflow_text = WORKFLOW_PATH.read_text(encoding="utf-8")
 
-    tests_index = workflow_text.index("- name: Run test suite")
+    baseline_index = workflow_text.index("/tmp/early-career-baseline.csv")
+    build_index = workflow_text.index("build_early_career_jobs_snapshot.py")
+    validate_index = workflow_text.index("- name: Validate refreshed dataset")
     merge_index = workflow_text.index("gh pr merge")
 
-    assert tests_index < merge_index
+    # The build overwrites the committed file, so a baseline copied afterwards
+    # would compare the new jobs with themselves.
+    assert baseline_index < build_index < validate_index < merge_index
+    # The suite tests the code. Run against new data, it failed refreshes
+    # because a city or a skill had gone.
+    assert "pytest" not in workflow_text
     assert "--squash --delete-branch" in workflow_text
 
     # A merge made with GITHUB_TOKEN raises no push event, so the deploy has

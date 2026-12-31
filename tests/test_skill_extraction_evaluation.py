@@ -6,6 +6,7 @@ from scripts.evaluate_skill_extraction import (
 )
 from src.processing.job_processor import extract_skills
 from src.skill_extraction.evaluation import (
+    SkillExtractionEvalCase,
     evaluate_skill_extractor,
     load_skill_extraction_eval_cases,
 )
@@ -115,3 +116,21 @@ def test_load_skill_extraction_eval_cases_rejects_non_list_payload(tmp_path):
         assert "JSON list" in str(error)
     else:
         raise AssertionError("Expected eval dataset validation to fail.")
+
+
+def test_dsa_scores_the_same_as_the_two_skills_it_stands_for():
+    case = SkillExtractionEvalCase(
+        id="dsa",
+        title="Software Engineer",
+        description="Firm grasp of algorithms and data structures.",
+        expected_skills=["dsa"],
+    )
+
+    spelled_out = evaluate_skill_extractor(
+        [case], lambda title, text: ["algorithms", "data structures"]
+    )
+    half = evaluate_skill_extractor([case], lambda title, text: ["algorithms"])
+
+    assert spelled_out.average_recall == 1.0
+    assert spelled_out.average_precision == 1.0
+    assert half.average_recall == 0.5

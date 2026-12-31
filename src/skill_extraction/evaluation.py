@@ -16,6 +16,13 @@ DEFAULT_EVALUATION_PATH = (
     / "evaluation"
     / "skill_extraction_cases.json"
 )
+# Real postings labelled by a person. Scores what an extractor does in practice;
+# the packaged cases above are short and each written to test one thing.
+HAND_CHECKED_PATH = DEFAULT_EVALUATION_PATH.with_name("hand_checked_cases.json")
+
+# One name for several skills. Split only when scoring, so an extractor is not
+# marked wrong for writing them out; the saved answers keep the reviewer's words.
+COMBINED_SKILLS = {"dsa": ["data structures", "algorithms"]}
 
 
 @dataclass(frozen=True)
@@ -93,6 +100,17 @@ def load_skill_extraction_eval_cases(
     return cases
 
 
+def split_combined_skills(skills: Iterable[str]) -> list[str]:
+    """Replace each combined name with its skills, listing every skill once."""
+    return list(
+        dict.fromkeys(
+            part
+            for skill in skills
+            for part in COMBINED_SKILLS.get(skill, [skill])
+        )
+    )
+
+
 def evaluate_skill_extractor(
     cases: Iterable[SkillExtractionEvalCase],
     extractor: Callable[[str, str], list[str]],
@@ -100,18 +118,21 @@ def evaluate_skill_extractor(
     case_results: list[SkillExtractionCaseResult] = []
 
     for case in cases:
-        extracted_skills = normalize_skill_list(
-            extractor(case.title, case.description),
-            max_skills=50,
+        extracted_skills = split_combined_skills(
+            normalize_skill_list(
+                extractor(case.title, case.description),
+                max_skills=50,
+            )
         )
-        expected_set = set(case.expected_skills)
+        expected_skills = split_combined_skills(case.expected_skills)
+        expected_set = set(expected_skills)
         extracted_set = set(extracted_skills)
         matched_skills = sorted(expected_set & extracted_set)
         missing_skills = sorted(expected_set - extracted_set)
         unexpected_skills = sorted(extracted_set - expected_set)
         recall = (
-            len(matched_skills) / len(case.expected_skills)
-            if case.expected_skills
+            len(matched_skills) / len(expected_skills)
+            if expected_skills
             else 1.0
         )
         # Recall alone rewards an extractor that returns its whole vocabulary,
@@ -125,7 +146,7 @@ def evaluate_skill_extractor(
         case_results.append(
             SkillExtractionCaseResult(
                 id=case.id,
-                expected_skills=case.expected_skills,
+                expected_skills=expected_skills,
                 extracted_skills=extracted_skills,
                 matched_skills=matched_skills,
                 missing_skills=missing_skills,

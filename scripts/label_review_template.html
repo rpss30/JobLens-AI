@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skill label review</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column;
+         font: 15px/1.55 system-ui, sans-serif; color: #1c1f23; background: #f5f5f3; }
+  header, footer { display: flex; align-items: center; gap: 12px;
+                   padding: 10px 20px; background: #fff; }
+  header { border-bottom: 1px solid #ddd; }
+  footer { border-top: 1px solid #ddd; }
+  h1 { font-size: 16px; margin: 0; flex: 1; }
+  main { flex: 1; min-height: 0; display: grid;
+         grid-template-columns: minmax(0, 1fr) 380px; }
+  section { overflow-y: auto; padding: 20px; }
+  #text { white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; }
+  #text > div { max-width: 75ch; }
+  mark { background: #fdeeb0; }
+  mark.current { background: #ffc83d; }
+  .rule { margin: 0 0 14px; color: #555; font-size: 14px; }
+  .skill { display: flex; align-items: center; gap: 6px; padding: 5px 0;
+           border-bottom: 1px solid #e4e4e0; }
+  .skill .name { flex: 1; text-align: left; border: 0; background: none;
+                 padding: 4px 0; overflow-wrap: anywhere; }
+  button { font: inherit; padding: 5px 12px; border: 1px solid #bbb;
+           border-radius: 6px; background: #fff; color: inherit; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #1a62c5; }
+  button:disabled { opacity: .45; cursor: default; }
+  .yes[aria-pressed=true] { background: #1d7a46; border-color: #1d7a46; color: #fff; }
+  .no[aria-pressed=true] { background: #6b6f75; border-color: #6b6f75; color: #fff; }
+  form { display: flex; gap: 6px; margin-top: 14px; }
+  input { flex: 1; min-width: 0; font: inherit; padding: 5px 8px;
+          border: 1px solid #bbb; border-radius: 6px; }
+  #status { flex: 1; color: #555; }
+  @media (max-width: 800px) {
+    main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <span id="done"></span>
+  <button id="download" type="button">Download answers</button>
+</header>
+<main>
+  <section id="text"><div id="description"></div></section>
+  <section>
+    <p class="rule"><strong>Yes</strong> if the posting asks for it or says the
+      job uses it. <strong>No</strong> if it is an ordinary word, a company
+      name, or not really a technical skill. Click a name to find it.</p>
+    <div id="skills"></div>
+    <form id="add">
+      <input id="missing" aria-label="Missing skill" placeholder="Add a skill both missed">
+      <button>Add</button>
+    </form>
+  </section>
+</main>
+<footer>
+  <button id="previous" type="button">Previous</button>
+  <span id="status" role="status"></span>
+  <button id="next" type="button">Next</button>
+</footer>
+<script type="application/json" id="postings">__POSTINGS__</script>
+<script>
+const postings = JSON.parse(document.getElementById("postings").textContent);
+const STORAGE_KEY = "joblens-label-review";
+const byId = (id) => document.getElementById(id);
+// answers[postingId] = { skill: true | false }
+const answers = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+let index = Math.max(0, postings.findIndex((posting) => !isDone(posting)));
+
+function answersFor(posting) {
+  return answers[posting.id] || {};
+}
+function skillsFor(posting) {
+  const added = Object.keys(answersFor(posting))
+    .filter((skill) => !posting.candidates.includes(skill));
+  return [...posting.candidates, ...added];
+}
+function undecided(posting) {
+  const given = answersFor(posting);
+  return skillsFor(posting).filter((skill) => !(skill in given)).length;
+}
+function isDone(posting) {
+  return undecided(posting) === 0;
+}
+function answer(posting, skill, value) {
+  answers[posting.id] = { ...answersFor(posting), [skill]: value };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(answers));
+}
+
+function showDescription(posting) {
+  const target = byId("description");
+  const names = skillsFor(posting)
+    .sort((a, b) => b.length - a.length)
+    .map((skill) => skill.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  target.textContent = "";
+  if (!names.length) {
+    target.textContent = posting.description;
+    return;
+  }
+  const pattern = new RegExp(`(?<![\\w+#])(${names.join("|")})(?![\\w+#])`, "gi");
+  let end = 0;
+  for (const match of posting.description.matchAll(pattern)) {
+    target.append(posting.description.slice(end, match.index));
+    const mark = document.createElement("mark");
+    mark.textContent = match[0];
+    target.append(mark);
+    end = match.index + match[0].length;
+  }
+  target.append(posting.description.slice(end));
+}
+
+function findInText(skill) {
+  const marks = [...document.querySelectorAll("mark")];
+  const current = marks.findIndex((mark) => mark.classList.contains("current"));
+  marks.forEach((mark) => mark.classList.remove("current"));
+  const matches = marks.filter(
+    (mark) => mark.textContent.toLowerCase() === skill.toLowerCase());
+  if (!matches.length) {
+    byId("status").textContent = `"${skill}" is not written this way in the text`;
+    return;
+  }
+  // Clicking again moves on to the next mention.
+  const next = matches.find((mark) => marks.indexOf(mark) > current) || matches[0];
+  next.classList.add("current");
+  next.scrollIntoView({ block: "center" });
+}
+
+function showSkills(posting) {
+  const list = byId("skills");
+  list.textContent = "";
+  for (const skill of skillsFor(posting)) {
+    const row = document.createElement("div");
+    row.className = "skill";
+    const name = document.createElement("button");
+    name.type = "button";
+    name.className = "name";
+    name.textContent = skill;
+    name.onclick = () => findInText(skill);
+    row.append(name);
+    for (const [label, value] of [["Yes", true], ["No", false]]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = label.toLowerCase();
+      button.textContent = label;
+      button.setAttribute("aria-label", `${label}: ${skill}`);
+      button.setAttribute("aria-pressed", answersFor(posting)[skill] === value);
+      button.onclick = () => {
+        answer(posting, skill, value);
+        for (const other of row.querySelectorAll("[aria-pressed]")) {
+          other.setAttribute("aria-pressed", other === button);
+        }
+        showProgress();
+      };
+      row.append(button);
+    }
+    list.append(row);
+  }
+}
+
+function showProgress() {
+  const posting = postings[index];
+  const left = undecided(posting);
+  const done = postings.filter(isDone).length;
+  byId("title").textContent =
+    `${index + 1} of ${postings.length}: ${posting.title}, ${posting.company}`;
+  byId("done").textContent = `${done} finished`;
+  byId("status").textContent = left ? `${left} left to decide` : "Finished";
+  byId("previous").disabled = index === 0;
+  byId("next").disabled = index === postings.length - 1;
+  byId("download").disabled = done === 0;
+}
+
+function show() {
+  showDescription(postings[index]);
+  showSkills(postings[index]);
+  showProgress();
+  byId("text").scrollTop = 0;
+  // Scraped pages open with menus, so start where the first skill is.
+  document.querySelector("mark")?.scrollIntoView({ block: "center" });
+}
+
+byId("previous").onclick = () => { index -= 1; show(); };
+byId("next").onclick = () => { index += 1; show(); };
+byId("add").onsubmit = (event) => {
+  event.preventDefault();
+  const skill = byId("missing").value.trim().toLowerCase();
+  const posting = postings[index];
+  if (!skill) return;
+  const existing = skillsFor(posting).find((name) => name.toLowerCase() === skill);
+  answer(posting, existing || skill, true);
+  byId("missing").value = "";
+  showDescription(posting);
+  showSkills(posting);
+  showProgress();
+};
+byId("download").onclick = () => {
+  // Unfinished postings are left out: a skill nobody judged is not a "no".
+  const cases = postings.filter(isDone).map((posting) => ({
+    id: posting.id,
+    title: posting.title,
+    description: posting.description,
+    expected_skills: skillsFor(posting).filter(
+      (skill) => answersFor(posting)[skill]),
+  }));
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(
+    new Blob([JSON.stringify(cases, null, 2) + "\n"], { type: "application/json" }));
+  link.download = "hand_checked_cases.json";
+  link.click();
+  URL.revokeObjectURL(link.href);
+};
+show();
+</script>
+</body>
+</html>

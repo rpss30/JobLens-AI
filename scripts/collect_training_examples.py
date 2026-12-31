@@ -27,7 +27,10 @@ sys.path.append(str(ROOT_DIR))
 
 from src.ingestion.canada_locations import text_or_blank
 from src.processing.job_processor import normalize_text
-from src.skill_extraction.evaluation import load_skill_extraction_eval_cases
+from src.skill_extraction.evaluation import (
+    HAND_CHECKED_PATH,
+    load_skill_extraction_eval_cases,
+)
 
 GROQ_PROVIDER = "groq"
 DEFAULT_DATASET_PATHS = [
@@ -48,6 +51,25 @@ def load_examples(path: Path) -> dict[str, dict[str, object]]:
         examples = [json.loads(line) for line in handle]
 
     return {str(example["job_id"]): example for example in examples}
+
+
+def load_training_examples(path: Path) -> list[dict[str, object]]:
+    """Return the examples a model may learn from.
+
+    The file also holds Groq's labels for the hand-checked postings, which are
+    needed to score Groq. Training on those would test the model on postings it
+    had already seen, so anything that trains must read the file through here.
+    """
+    hand_checked_texts = {
+        normalize_text(case.description)
+        for case in load_skill_extraction_eval_cases(HAND_CHECKED_PATH)
+    }
+
+    return [
+        example
+        for example in load_examples(path).values()
+        if normalize_text(example["description"]) not in hand_checked_texts
+    ]
 
 
 def build_example(row: pd.Series) -> dict[str, object]:

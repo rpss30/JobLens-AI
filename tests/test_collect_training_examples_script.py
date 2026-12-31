@@ -4,7 +4,10 @@ import pandas as pd
 
 from scripts import collect_training_examples
 from src.processing.job_processor import normalize_text
-from src.skill_extraction.evaluation import load_skill_extraction_eval_cases
+from src.skill_extraction.evaluation import (
+    HAND_CHECKED_PATH,
+    load_skill_extraction_eval_cases,
+)
 
 
 def labelled_row(job_id: str, **overrides) -> dict[str, object]:
@@ -108,3 +111,22 @@ def test_the_saved_training_file_holds_no_evaluation_text() -> None:
         for job_id, example in examples.items()
         if any(text in normalize_text(example["description"]) for text in held_out)
     ]
+
+
+def test_training_examples_leave_out_the_hand_checked_postings():
+    hand_checked = {
+        normalize_text(case.description)
+        for case in load_skill_extraction_eval_cases(HAND_CHECKED_PATH)
+    }
+    everything = collect_training_examples.load_examples(
+        collect_training_examples.DEFAULT_OUTPUT_PATH
+    )
+
+    training = collect_training_examples.load_training_examples(
+        collect_training_examples.DEFAULT_OUTPUT_PATH
+    )
+
+    assert 0 < len(training) < len(everything)
+    assert not hand_checked & {
+        normalize_text(example["description"]) for example in training
+    }

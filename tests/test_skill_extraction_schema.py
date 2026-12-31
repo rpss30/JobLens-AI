@@ -1,5 +1,9 @@
 import pytest
 
+from src.skill_extraction.fine_tuned_prompt import (
+    build_fine_tuned_answer,
+    build_fine_tuned_messages,
+)
 from src.skill_extraction.schema import (
     DESCRIPTION_CHARACTER_BUDGET,
     SKILL_EXTRACTION_PROMPT_VERSION,
@@ -104,3 +108,21 @@ def test_build_structured_skill_extraction_prompt_still_bounds_the_description()
 
     assert "x" * DESCRIPTION_CHARACTER_BUDGET in prompt
     assert "x" * (DESCRIPTION_CHARACTER_BUDGET + 1) not in prompt
+
+
+def test_fine_tuned_answers_read_back_through_the_shared_parser():
+    skills = ["python", "c++", "REST APIs"]
+
+    answer = build_fine_tuned_answer(skills)
+
+    assert parse_skill_extraction_json(answer).skills == skills
+
+
+def test_fine_tuned_prompt_shows_the_same_text_the_teacher_saw():
+    description = "x" * DESCRIPTION_CHARACTER_BUDGET + "CUT"
+
+    prompt = build_fine_tuned_messages("Data Engineer", description)[-1]["content"]
+
+    assert "Data Engineer" in prompt
+    assert "x" * DESCRIPTION_CHARACTER_BUDGET in prompt
+    assert "CUT" not in prompt

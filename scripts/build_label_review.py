@@ -55,7 +55,7 @@ def choose_postings(
     The order is random too, so stopping early still leaves a fair sample.
     """
     shuffled = sorted(examples, key=lambda example: str(example["job_id"]))
-    random.Random(SAMPLE_SEED).shuffle(shuffled)
+    random.Random(SAMPLE_SEED).shuffle(shuffled)  # nosec B311
     first_by_company: dict[str, dict[str, object]] = {}
 
     for example in shuffled:

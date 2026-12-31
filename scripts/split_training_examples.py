@@ -91,7 +91,7 @@ def split_by_company(
         by_company[str(example["company"])].append(example)
 
     companies = sorted(by_company)
-    random.Random(SPLIT_SEED).shuffle(companies)
+    random.Random(SPLIT_SEED).shuffle(companies)  # nosec B311
     validation_size = round(
         sum(len(postings) for postings in by_company.values()) * VALIDATION_SHARE
     )

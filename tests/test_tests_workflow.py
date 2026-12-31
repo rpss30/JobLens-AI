@@ -96,3 +96,15 @@ def test_refresh_pull_requests_never_start_the_checks() -> None:
         assert '-m "[skip ci]"' in workflow_text[commit_index:push_index], name
         # Nothing else checks the data, so the suite has to run here first.
         assert workflow_text.index("python -m pytest -q") < commit_index, name
+
+
+def test_pull_requests_into_staging_get_the_same_checks_as_main() -> None:
+    """Large work is gathered on staging, so it has to be tested on the way in."""
+    for name in ["tests", "security-scan", "stack-check", "frontend-checks"]:
+        workflow_text = Path(f".github/workflows/{name}.yml").read_text(
+            encoding="utf-8"
+        )
+        pull_request = workflow_text.split("pull_request:", 1)[1]
+        branches = pull_request.split("branches:\n", 1)[1].splitlines()[:2]
+
+        assert [line.strip() for line in branches] == ["- main", "- staging"]

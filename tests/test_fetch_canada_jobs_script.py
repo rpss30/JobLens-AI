@@ -101,7 +101,7 @@ def test_main_writes_pipeline_summaries(monkeypatch, tmp_path):
     assert "## Canada Jobs Fetch Run" in markdown_path.read_text(encoding="utf-8")
 
 
-def test_main_raises_when_validation_fails(monkeypatch, tmp_path):
+def test_main_raises_when_no_job_is_fetched(monkeypatch, tmp_path):
     monkeypatch.setattr(
         fetch_canada_jobs,
         "load_employer_sources",
@@ -122,14 +122,14 @@ def test_main_raises_when_validation_fails(monkeypatch, tmp_path):
         fetch_canada_jobs,
         "prepare_canada_jobs_with_metrics",
         lambda jobs: (
-            [{"job_id": "missing-fields"}],
+            [],
             {"dedup_rejected_count": 0},
         ),
     )
 
     summary_path = tmp_path / "fetch-summary.json"
 
-    with pytest.raises(ValueError, match="fetch validation failed"):
+    with pytest.raises(ValueError, match="No Canadian jobs"):
         fetch_canada_jobs.main(
             source_path=tmp_path / "sources.json",
             output_path=tmp_path / "canada_jobs.csv",

@@ -40,7 +40,7 @@ def test_ingestion_refresh_script_runs_existing_pipeline_and_seeds_database() ->
     expected_steps = [
         "scripts/fetch_canada_jobs.py",
         "scripts/build_canada_jobs_snapshot.py",
-        "scripts/validate_canada_jobs_snapshot.py",
+        "scripts/validate_jobs_snapshot.py",
         "scripts/seed_database.py",
         "--save-run-to-db",
         "--dataset-name \"${INGESTION_DATASET_NAME}\"",

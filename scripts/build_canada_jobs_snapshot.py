@@ -37,6 +37,7 @@ from src.skill_extraction.groq_extractor import extract_skills_with_groq
 
 DEFAULT_INPUT_PATH = ROOT_DIR / "data" / "raw" / "canada_jobs.csv"
 DEFAULT_OUTPUT_PATH = ROOT_DIR / "data" / "processed" / "canada_jobs_snapshot.csv"
+DETERMINISTIC_FALLBACK_PROVIDER = "deterministic_fallback"
 DETERMINISTIC_FALLBACK_MODEL = "deterministic-skill-dictionary"
 DETERMINISTIC_FALLBACK_PROMPT_VERSION = "deterministic-skill-dictionary-v1"
 
@@ -52,7 +53,11 @@ class SnapshotSkillExtractionResult:
 
 
 def load_existing_extractions(path: Path) -> dict[str, dict[str, object]]:
-    """Load successful prior rows so interrupted builds can resume cheaply."""
+    """Load successful prior rows so interrupted builds can resume cheaply.
+
+    Dictionary labels are left out: they mean Groq failed on that posting, so
+    reusing them would stop it ever being tried again.
+    """
     if not path.exists():
         return {}
 
@@ -65,6 +70,8 @@ def load_existing_extractions(path: Path) -> dict[str, dict[str, object]]:
         str(row["job_id"]): row.to_dict()
         for _, row in existing_df.iterrows()
         if metadata_text(row.get("skills_text"))
+        and metadata_text(row.get("skill_extraction_provider"))
+        != DETERMINISTIC_FALLBACK_PROVIDER
     }
 
 
@@ -198,7 +205,7 @@ def extract_skills_groq_first(
     fallback_skills = extract_skills_deterministic(description)
     return SnapshotSkillExtractionResult(
         skills=fallback_skills,
-        provider="deterministic_fallback",
+        provider=DETERMINISTIC_FALLBACK_PROVIDER,
         error=" | ".join(errors),
         model=DETERMINISTIC_FALLBACK_MODEL,
         prompt_version=DETERMINISTIC_FALLBACK_PROMPT_VERSION,

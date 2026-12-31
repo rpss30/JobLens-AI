@@ -128,11 +128,10 @@ def main(
     print()
     print(build_markdown_run_summary(summary))
 
-    if validation_errors:
-        formatted_errors = "\n".join(f"- {error}" for error in validation_errors)
-        raise ValueError(
-            f"Simplify new-grad fetch validation failed:\n{formatted_errors}"
-        )
+    # Single bad postings are listed in the summary above and dropped by
+    # validate_jobs_snapshot.py. Only fetching nothing at all is a failure.
+    if not prepared_jobs:
+        raise ValueError("No new-grad jobs were fetched.")
 
 
 if __name__ == "__main__":

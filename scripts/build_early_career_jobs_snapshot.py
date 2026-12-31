@@ -293,11 +293,10 @@ def main(
     print()
     print(build_markdown_run_summary(summary))
 
-    if validation_errors:
-        formatted_errors = "\n".join(f"- {error}" for error in validation_errors)
-        raise ValueError(
-            f"Early-career snapshot validation failed:\n{formatted_errors}"
-        )
+    # Single bad postings are listed in the summary above and dropped by
+    # validate_jobs_snapshot.py. Only keeping nothing at all is a failure.
+    if not processed_rows:
+        raise ValueError("No early-career posting could be read.")
 
 
 if __name__ == "__main__":

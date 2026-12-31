@@ -108,6 +108,7 @@ jobs:
       - name: Show service state and logs on failure
         if: failure()
         run: |
+          sudo ss -ltnp '( sport = :80 or sport = :443 )'
           $COMPOSE ps -a
           $COMPOSE logs --tail 60
 

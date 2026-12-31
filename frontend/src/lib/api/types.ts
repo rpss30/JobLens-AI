@@ -315,6 +315,18 @@ export interface AnalyzeRequest {
   dataset_name: string | null;
 }
 
+/** Found this week, but its description could not be read, so it has no score. */
+export interface UnreadableJob {
+  job_id: string;
+  title: string;
+  company: string;
+  company_domain: string;
+  location: string;
+  role_category: string;
+  date_posted: string;
+  source_url: string;
+}
+
 export interface AnalyzeResponse {
   dataset_name: string;
   best_role: string;
@@ -325,6 +337,7 @@ export interface AnalyzeResponse {
   recommended_skills_by_role: RoleRecommendedSkills[];
   role_scores: RoleScore[];
   top_matching_jobs: JobMatch[];
+  unreadable_jobs: UnreadableJob[];
   resume_analysis: ResumeAnalysis | null;
 }
 

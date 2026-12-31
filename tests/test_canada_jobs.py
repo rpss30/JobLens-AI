@@ -1,5 +1,7 @@
 from datetime import UTC, datetime
 
+import pytest
+
 from src.ingestion.canada_jobs import (
     deduplicate_jobs,
     is_posting_active,
@@ -8,6 +10,7 @@ from src.ingestion.canada_jobs import (
     prepare_canada_jobs_with_metrics,
     select_balanced_jobs,
 )
+from src.processing.job_processor import categorize_role
 
 
 def test_is_target_technical_job_accepts_target_roles():
@@ -157,3 +160,53 @@ def test_select_balanced_jobs_limits_company_and_includes_role_categories():
         "Data Science",
         "Software Engineering",
     }
+
+
+@pytest.mark.parametrize(
+    ("title", "role_category"),
+    [
+        ("Software Development Engineer - Early Career", "Software Engineering"),
+        ("Entry Level Back End Developer", "Software Engineering"),
+        ("Platform Full-Stack Engineer New Grad", "Software Engineering"),
+        ("Early Career Firmware Engineer", "Software Engineering"),
+        ("Salesforce Developer", "Software Engineering"),
+        ("Compiler Engineer", "Software Engineering"),
+        ("AI Research Engineer New Grad", "AI/ML"),
+        ("Data Science Analyst", "Data Science"),
+        ("Data Governance Specialist", "Data Engineering"),
+        ("Cloud Operations Associate", "Cloud/AWS"),
+    ],
+)
+def test_any_tech_term_in_a_title_keeps_it_and_gives_it_a_role(title, role_category):
+    assert is_target_technical_job({"title": title}) is True
+    assert categorize_role(title, "") == role_category
+
+
+@pytest.mark.parametrize(
+    "title",
+    ["ASIC Verification Engineer", "Quantitative Trader", "Email Coordinator"],
+)
+def test_titles_without_a_tech_term_are_still_left_out(title):
+    assert is_target_technical_job({"title": title}) is False
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Payroll & Accounting Specialist (AI First)",
+        "Principal Product Designer (AI Experience)",
+        "Senior Field Performance Partner, AI",
+        "Adoption Specialist - Infrastructure & Agentic",
+        "Product Owner, Data Platform & Analytics",
+    ],
+)
+def test_other_professions_are_left_out_despite_a_tech_term(title):
+    assert is_target_technical_job({"title": title}) is False
+
+
+@pytest.mark.parametrize(
+    "title",
+    ["Software Engineer, Payroll", "Backend Developer, Accounting Platform"],
+)
+def test_tech_jobs_for_other_departments_are_kept(title):
+    assert is_target_technical_job({"title": title}) is True

@@ -2,49 +2,35 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from datetime import UTC, date, datetime
 from typing import Iterable
 
 from src.ingestion.canada_locations import normalize_canadian_location
-from src.processing.job_processor import categorize_role
+from src.processing.job_processor import (
+    categorize_role,
+    get_tech_role_from_title,
+)
 
 
-TARGET_TITLE_TERMS = {
-    "ai engineer",
-    "analytics engineer",
-    "applied scientist",
-    "artificial intelligence",
-    "backend developer",
-    "backend engineer",
-    "business intelligence analyst",
-    "cloud architect",
-    "cloud engineer",
-    "data analyst",
-    "data engineer",
-    "data scientist",
-    "devops engineer",
-    "full stack developer",
-    "full stack engineer",
-    "infrastructure engineer",
-    "machine learning",
-    "ml engineer",
-    "platform engineer",
-    "product analyst",
-    "site reliability engineer",
-    "software developer",
-    "software engineer",
-}
-
+# Other professions, some of which name a tech product they work with. Phrases
+# such as "accounting specialist" rather than "accounting", which would also
+# turn away a software engineer on an accounting team.
 EXCLUDED_TITLE_TERMS = {
     "account executive",
+    "accounting specialist",
+    "adoption specialist",
     "customer success",
     "data annotation",
+    "designer",
     "director",
     "future opportunities",
     "legal",
     "manager",
     "marketing",
+    "performance partner",
+    "product owner",
     "recruiter",
     "sales",
     "vice president",
@@ -67,13 +53,14 @@ def is_target_technical_job(job: dict[str, object]) -> bool:
     if not title:
         return False
 
-    if any(term in title for term in EXCLUDED_TITLE_TERMS):
+    # Whole words, or "sales" would turn away a Salesforce developer.
+    if any(re.search(rf"\b{term}s?\b", title) for term in EXCLUDED_TITLE_TERMS):
         return False
 
     if title.startswith("vp ") or title.startswith("vp,"):
         return False
 
-    return any(term in title for term in TARGET_TITLE_TERMS)
+    return bool(get_tech_role_from_title(title))
 
 
 def parse_posting_date(value: object) -> datetime | None:

@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
-      COMPOSE: docker compose --env-file .env.ci -f docker-compose.prod.yml
+      COMPOSE: docker compose --env-file .env.ci -f docker-compose.prod.yml -f .ci-ports.yml
 
     steps:
       - name: Check out repository
@@ -53,6 +53,20 @@ jobs:
           DJANGO_SECURE_SSL_REDIRECT=true
           API_WORKERS=1
           DJANGO_WORKERS=1
+          EOF
+
+      # GitHub's runners sometimes have a program of their own on 127.0.0.2:443,
+      # and Linux then refuses port 443 on every address at once, which is what
+      # production asks for. The checks below only need localhost.
+      # https://github.com/actions/runner-images/issues/15496
+      - name: Use the public ports on localhost only
+        run: |
+          cat > .ci-ports.yml <<'EOF'
+          services:
+            caddy:
+              ports: !override
+                - "127.0.0.1:80:80"
+                - "127.0.0.1:443:443"
           EOF
 
       - name: Validate the compose file

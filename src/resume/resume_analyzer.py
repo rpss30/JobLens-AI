@@ -14,7 +14,11 @@ from typing import Any
 
 import pandas as pd
 
-from src.config.skills import BASE_SKILL_IMPORTANCE, TECH_SKILLS
+from src.config.skills import (
+    BASE_SKILL_IMPORTANCE,
+    ORDINARY_WORD_SKILLS,
+    TECH_SKILLS,
+)
 from src.matching.match_engine import (
     build_role_skill_weights,
     build_skill_match_map,
@@ -23,6 +27,7 @@ from src.matching.match_engine import (
     score_skill_set,
     select_best_role_row,
 )
+from src.processing.job_processor import mentions_skill
 from src.search.semantic_search import rank_jobs_by_candidate_profile
 from src.skill_extraction.normalizer import normalize_skill_text
 
@@ -287,6 +292,15 @@ def extract_resume_skills(
     detected_skills = []
 
     for skill, aliases in build_alias_lookup(dataset_skills).items():
+        # Checked against the original capitals, which the normalized text has
+        # lost. Go and Spring stay stricter still: see AMBIGUOUS_SKILL_NAMES.
+        if skill in ORDINARY_WORD_SKILLS and skill not in AMBIGUOUS_SKILL_NAMES:
+            if mentions_skill(skill, clean_resume_text(resume_text)):
+                detected_skills.append(skill)
+                continue
+
+            aliases = [alias for alias in aliases if alias != skill]
+
         if any(phrase_in_text(alias, normalized_text) for alias in aliases):
             detected_skills.append(skill)
 

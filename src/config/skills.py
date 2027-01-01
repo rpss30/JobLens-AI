@@ -76,7 +76,7 @@ TECH_SKILLS = [
     # Frameworks and libraries that turn up constantly on resumes. The first
     # eight are asked for by shipped datasets, so leaving them out cost real
     # matches; the rest keep an extracted skill list from looking wrong.
-    "spring",
+    "spring boot",
     "dynamodb",
     "react native",
     "fastapi",
@@ -95,6 +95,28 @@ TECH_SKILLS = [
     "jest",
     "playwright",
 ]
+
+# Skills whose name is also an ordinary word, with the capitals that mark the
+# tool: "Excel" is a skill, "you will excel here" is not. Spring is missing
+# because "Spring 2027" is capitalised too; only Spring Boot is looked for.
+ORDINARY_WORD_SKILLS = {
+    "cursor": "Cursor",
+    "excel": "Excel",
+    "flask": "Flask",
+    "go": "Go",
+    "helm": "Helm",
+    "hibernate": "Hibernate",
+    "jest": "Jest",
+    "oracle": "Oracle",
+    "playwright": "Playwright",
+    "ray": "Ray",
+    "react": "React",
+    "rust": "Rust",
+    "snowflake": "Snowflake",
+    "soap": "SOAP",
+    "spark": "Spark",
+    "swift": "Swift",
+}
 
 BASE_SKILL_IMPORTANCE = {
     "python": 5,

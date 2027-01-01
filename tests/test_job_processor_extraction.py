@@ -74,3 +74,19 @@ def test_extract_skills_ignores_skill_names_used_as_ordinary_words():
     )
 
     assert skills == []
+
+
+def test_extract_skills_finds_the_same_names_written_as_tools():
+    skills = extract_skills(
+        "Tools: Go, Excel, React-based apps, Spark, Swift, SOAP and Spring Boot."
+    )
+
+    assert set(skills) == {
+        "go",
+        "excel",
+        "react",
+        "spark",
+        "swift",
+        "soap",
+        "spring boot",
+    }

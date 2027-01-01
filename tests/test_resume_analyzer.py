@@ -106,3 +106,11 @@ def test_analyze_resume_against_jobs_handles_empty_profile() -> None:
     assert analysis["fit_score"] == 0.0
     assert analysis["top_matching_jobs"] == []
     assert "Add resume text" in analysis["explanation"]
+
+
+def test_resume_skills_ignore_names_used_as_ordinary_words():
+    as_words = extract_resume_skills("I excel at swift replies and react calmly.")
+    as_tools = extract_resume_skills("Skills: Excel, Swift, React")
+
+    assert as_words == []
+    assert set(as_tools) == {"excel", "swift", "react"}

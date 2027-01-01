@@ -18,6 +18,10 @@ describe("LOCAL_DATASETS", () => {
 });
 
 describe("resolveDataset", () => {
+  it("opens on the early-career dataset when none is chosen", () => {
+    expect(resolveDataset(undefined)).toBe("early_career_global");
+  });
+
   it("falls back to the default when the param is missing or blank", () => {
     expect(resolveDataset(undefined)).toBe(DEFAULT_DATASET);
     expect(resolveDataset("")).toBe(DEFAULT_DATASET);

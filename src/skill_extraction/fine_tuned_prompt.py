@@ -12,6 +12,8 @@ from typing import Iterable
 from src.skill_extraction.schema import DESCRIPTION_CHARACTER_BUDGET
 
 
+FINE_TUNED_PROMPT_VERSION = "fine-tuned-v1"
+
 # Much shorter than the prompt the teacher gets. The teacher needs every rule
 # written out; this model learns the rules from the examples instead.
 INSTRUCTION = (

@@ -72,6 +72,7 @@ def test_variety_and_label_source_are_reported_without_blocking():
     assert "Companies: **1**" in summary
     assert "Locations: **1**" in summary
     assert "Labelled by Groq: **0.0%**" in summary
+    assert "Labelled by the fine-tuned model: **0**" in summary
     assert "Postings without skills: **1**" in summary
 
 

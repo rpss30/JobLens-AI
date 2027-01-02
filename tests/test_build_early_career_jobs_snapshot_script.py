@@ -4,6 +4,7 @@ import pandas as pd
 
 from scripts import build_early_career_jobs_snapshot
 from src.ingestion.job_page_hydrator import JobPageHydrationResult
+from src.skill_extraction.fine_tuned_extractor import FineTunedExtractionError
 
 
 def raw_job(**overrides):
@@ -213,3 +214,62 @@ def test_main_keeps_groq_labels_only_while_the_description_is_unchanged(
     replaced = rebuilt.loc["rewritten"]
     assert replaced["skills_text"] == "sql"
     assert replaced["skill_extraction_provider"] == "deterministic_skill_dictionary"
+
+
+def test_fine_tuned_model_adds_to_the_dictionary_and_is_reused(
+    monkeypatch, tmp_path
+) -> None:
+    """A posting is read once, and a failed read leaves the dictionary's answer."""
+    input_path = tmp_path / "simplify.csv"
+    output_path = tmp_path / "early_career.csv"
+    pd.DataFrame(
+        [
+            raw_job(job_id="read", title="Backend Engineer"),
+            raw_job(job_id="failed", title="Broken Engineer"),
+        ]
+    ).to_csv(input_path, index=False)
+    monkeypatch.setattr(
+        build_early_career_jobs_snapshot,
+        "hydrate_job_page",
+        lambda *args, **kwargs: JobPageHydrationResult(
+            description="Build message brokers with Python.",
+            provider="apply_page",
+        ),
+    )
+    titles_read = []
+
+    def read_with_model(title, description, *, server_url):
+        titles_read.append(title)
+
+        if title == "Broken Engineer":
+            raise FineTunedExtractionError("unreadable answer")
+
+        return ["message brokers", "python"]
+
+    monkeypatch.setattr(
+        build_early_career_jobs_snapshot,
+        "extract_skills_with_fine_tuned_model",
+        read_with_model,
+    )
+
+    def rebuild() -> pd.DataFrame:
+        build_early_career_jobs_snapshot.main(
+            input_path=input_path,
+            output_path=output_path,
+            fine_tuned_server_url="http://127.0.0.1:8080",
+        )
+        return pd.read_csv(output_path).set_index("job_id")
+
+    first = rebuild()
+    assert first.loc["read", "skills_text"] == "message brokers, python"
+    assert first.loc["read", "skill_extraction_provider"] == "fine_tuned"
+    assert first.loc["failed", "skills_text"] == "python"
+    assert (
+        first.loc["failed", "skill_extraction_provider"]
+        == "deterministic_skill_dictionary"
+    )
+    assert "unreadable answer" in first.loc["failed", "skill_extraction_error"]
+
+    second = rebuild()
+    assert second.loc["read", "skills_text"] == "message brokers, python"
+    assert titles_read == ["Backend Engineer", "Broken Engineer", "Broken Engineer"]

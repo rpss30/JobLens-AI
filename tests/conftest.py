@@ -24,6 +24,9 @@ job_services.CANADA_JOBS_SNAPSHOT_PATH = str(
 job_services.EARLY_CAREER_GLOBAL_PATH = str(
     FIXTURES_DIR / "early_career_global_jobs.csv"
 )
+job_services.EARLY_CAREER_LISTING_PATH = str(
+    FIXTURES_DIR / "simplify_new_grad_jobs.csv"
+)
 
 
 @pytest.fixture

@@ -12,6 +12,7 @@ from src.matching.match_engine import (
     score_roles,
     select_best_role_row,
 )
+from src.matching import skill_requirements
 from src.matching.skill_requirements import classify_job_skill_requirements
 
 
@@ -148,6 +149,55 @@ def test_skill_requirement_classifier_uses_nearest_context() -> None:
     assert requirement_map["sql"] == "required"
     assert requirement_map["docker"] == "preferred"
     assert requirement_map["kubernetes"] == "preferred"
+
+
+def test_job_description_is_cleaned_once_however_many_skills_it_lists(
+    monkeypatch,
+) -> None:
+    """Cleaning it again for every skill made one analysis take 20 seconds."""
+    sentence = "Python is required for this one-off reuse check"
+    description = f"{sentence}. Docker is a bonus. SQL is a must have"
+    cleaned = []
+    original = skill_requirements.normalize_skill_text
+
+    def record(text: str) -> str:
+        cleaned.append(text)
+        return original(text)
+
+    monkeypatch.setattr(skill_requirements, "normalize_skill_text", record)
+
+    for _ in range(2):
+        requirement_map = classify_job_skill_requirements(
+            ["Python", "Docker", "SQL"], description
+        )
+
+    assert requirement_map == {
+        "python": "required",
+        "docker": "preferred",
+        "sql": "required",
+    }
+    assert cleaned.count(sentence) == 1
+
+
+def test_repeat_analysis_reuses_the_answer_for_a_posting(monkeypatch) -> None:
+    description = "Python is required for this one-off repeat check"
+    first = classify_job_skill_requirements(["Python"], description)
+
+    def fail(*args) -> None:
+        raise AssertionError("the answer was worked out again")
+
+    monkeypatch.setattr(skill_requirements, "_nearest_cue_distance", fail)
+
+    assert classify_job_skill_requirements(["Python"], description) == first
+
+
+def test_changed_job_description_gets_a_fresh_answer() -> None:
+    assert classify_job_skill_requirements(["Python"], "Python is required") == {
+        "python": "required"
+    }
+    assert classify_job_skill_requirements(["Python"], "Python is a bonus") == {
+        "python": "preferred"
+    }
 
 
 def test_limited_sample_role_cannot_outrank_supported_role_for_headline() -> None:

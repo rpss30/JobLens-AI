@@ -6,10 +6,11 @@ import pandas as pd
 
 from src.analysis.companies import company_domain
 from src.api.errors import ApiError
-from src.api.schemas import AnalyzeRequest, AnalyzeResponse
+from src.api.schemas import AnalyzeRequest, AnalyzeResponse, UnreadableJob
 from src.analysis.job_services import (
     CANADA_JOBS_SNAPSHOT_PATH,
     EARLY_CAREER_GLOBAL_PATH,
+    EARLY_CAREER_LISTING_PATH,
     filter_jobs,
     get_job_match_details,
     get_positive_job_matches,
@@ -22,7 +23,7 @@ from src.matching.match_engine import (
     score_roles,
     select_best_role_row,
 )
-from src.processing.job_processor import process_jobs
+from src.processing.job_processor import normalize_text, process_jobs
 from src.resume.resume_analyzer import analyze_resume_against_jobs
 
 
@@ -80,6 +81,82 @@ def load_early_career_global_jobs() -> pd.DataFrame:
         return pd.DataFrame()
 
     return prepare_processed_jobs_for_dashboard(pd.read_csv(snapshot_path))
+
+
+@lru_cache(maxsize=1)
+def load_unreadable_early_career_jobs() -> pd.DataFrame:
+    """Return the postings that were found this week but could not be read.
+
+    The weekly refresh saves every posting it finds, then builds the dataset
+    from those whose description it could open. The difference is this list.
+    """
+    listing_path = Path(EARLY_CAREER_LISTING_PATH)
+
+    if not listing_path.exists():
+        return pd.DataFrame()
+
+    listing_df = pd.read_csv(listing_path)
+    readable_df = load_early_career_global_jobs()
+
+    if readable_df.empty:
+        return pd.DataFrame()
+
+    # The same opening is often listed twice under different links.
+    opening = ["title", "company", "location"]
+    readable_openings = pd.MultiIndex.from_frame(readable_df[opening])
+
+    unreadable_df = listing_df[
+        ~listing_df["job_id"].isin(readable_df["job_id"])
+        & ~pd.MultiIndex.from_frame(listing_df[opening]).isin(readable_openings)
+        # The link is all these offer, so it has to be a web address.
+        & listing_df["source_url"].astype(str).str.startswith(("http://", "https://"))
+    ].drop_duplicates(subset=opening)
+    unreadable_df["clean_title"] = unreadable_df["title"].apply(normalize_text)
+    # What stands in for the description, so no filter can search it.
+    unreadable_df["skills_text"] = ""
+    unreadable_df["clean_description"] = ""
+
+    return unreadable_df.sort_values(
+        "date_posted", ascending=False, kind="stable", na_position="last"
+    )
+
+
+def find_unreadable_jobs(request: AnalyzeRequest, dataset_name: str) -> list[dict]:
+    """List unread postings that pass the same filters as the ranked ones.
+
+    They are kept out of every score: with no description there are no skills
+    to compare, so any number beside them would be made up.
+    """
+    if dataset_name != EARLY_CAREER_GLOBAL_DATASET_NAME:
+        return []
+
+    unreadable_df = load_unreadable_early_career_jobs()
+
+    if unreadable_df.empty:
+        return []
+
+    matching_df = filter_jobs(
+        df=unreadable_df,
+        target_roles=request.target_roles,
+        location=request.location,
+        experience_level=request.experience_level,
+    )
+
+    return [
+        {
+            "job_id": str(row["job_id"]),
+            "title": str(row["title"]),
+            "company": str(row["company"]),
+            "company_domain": company_domain(
+                str(row["company"]), [row["source_url"]]
+            ),
+            "location": clean_optional_text(row["location"]),
+            "role_category": str(row["role_category"]),
+            "date_posted": clean_optional_text(row["date_posted"]),
+            "source_url": str(row["source_url"]),
+        }
+        for _, row in matching_df.iterrows()
+    ]
 
 
 LOCAL_DATASET_LOADERS = {
@@ -450,9 +527,16 @@ def build_analyze_response(
 
 
 def analyze_jobs(request: AnalyzeRequest) -> AnalyzeResponse:
-    return build_analyze_response(
-        frames=compute_analysis_frames(request),
+    frames = compute_analysis_frames(request)
+    response = build_analyze_response(
+        frames=frames,
         top_skills=request.top_skills,
         top_jobs=request.top_jobs,
         candidate_experience=request.candidate_experience,
     )
+    response.unreadable_jobs = [
+        UnreadableJob(**job)
+        for job in find_unreadable_jobs(request, frames.dataset_name)
+    ]
+
+    return response

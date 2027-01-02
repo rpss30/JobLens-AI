@@ -13,7 +13,7 @@ a resume matches — returning per-skill evidence for every match and every gap.
 ## Architecture
 
 ```
-ATS boards           37 employers across Greenhouse, Lever and Ashby
+ATS boards           37 employers hiring in Canada, on Greenhouse, Lever and Ashby
     │
     ▼
 Ingestion            per-provider normalizers, 3-tier deduplication
@@ -24,15 +24,16 @@ Skill extraction     Canada: Groq (openai/gpt-oss-120b) at temperature 0
     │                Early career: a fine-tuned 1.5B model, run in the refresh
     │                  └── both fall back to a fixed skill dictionary
     ▼
-Validation           drops bad postings; blocks a refresh that is empty,
-    │                unreadable, or has lost over a third of its jobs
+Validation           8 checks; bad postings are dropped, an unreliable refresh is blocked
+    │
     ▼
 PostgreSQL ──► FastAPI ──► match engine ──► Next.js frontend
 ```
 
 The weekly refreshes run in GitHub Actions. They fetch the postings again, extract
 skills only where a description is new or has changed, and publish the result once
-it passes validation.
+8 automated data checks have run. A single bad posting is dropped; a refresh is
+blocked only when the data as a whole cannot be trusted.
 
 The match engine weights skills by role-specific market demand, separates
 required from preferred, and parses stated experience requirements. Job search

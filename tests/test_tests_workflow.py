@@ -98,3 +98,12 @@ def test_refresh_pull_requests_never_start_the_checks() -> None:
         assert (
             workflow_text.index("scripts/validate_jobs_snapshot.py") < commit_index
         ), name
+
+
+def test_stack_check_leaves_the_rest_of_the_runner_its_ports() -> None:
+    """GitHub's runners sometimes hold port 443 on another local address."""
+    workflow_text = STACK_WORKFLOW_PATH.read_text(encoding="utf-8")
+
+    assert "-f docker-compose.prod.yml -f .ci-ports.yml" in workflow_text
+    assert "ports: !override" in workflow_text
+    assert '- "127.0.0.1:443:443"' in workflow_text

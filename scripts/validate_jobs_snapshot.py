@@ -149,11 +149,10 @@ def build_markdown_summary(
     baseline_text = (
         f" (previously {baseline_count})" if baseline_count is not None else ""
     )
-    groq_share = (
-        text_column(snapshot_df, "skill_extraction_provider").eq("groq").mean()
-        if not snapshot_df.empty
-        else 0.0
-    )
+    providers = text_column(snapshot_df, "skill_extraction_provider")
+    groq_share = providers.eq("groq").mean() if not snapshot_df.empty else 0.0
+    # Shown because the refresh carries on without the model when it fails.
+    fine_tuned_count = int(providers.eq("fine_tuned").sum())
     without_skills = int(text_column(snapshot_df, "skills_text").eq("").sum())
     role_categories = ", ".join(
         sorted(snapshot_df["role_category"].dropna().unique())
@@ -173,6 +172,7 @@ def build_markdown_summary(
             f"- Locations: **{snapshot_df['location'].nunique()}**",
             f"- Source platforms: **{snapshot_df['source'].nunique()}**",
             f"- Labelled by Groq: **{groq_share:.1%}**",
+            f"- Labelled by the fine-tuned model: **{fine_tuned_count}**",
             f"- Postings without skills: **{without_skills}**",
             f"- Role categories: {role_categories}",
             "",

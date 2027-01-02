@@ -46,7 +46,45 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      # Off until the repository variable FINE_TUNED_MODEL_URL is set. If this
+      # fails, the refresh carries on and the dictionary labels the postings.
+      - name: Start the fine-tuned model
+        id: model
+        if: vars.FINE_TUNED_MODEL_URL != ''
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          MODEL_URL: ${{ vars.FINE_TUNED_MODEL_URL }}
+          MODEL_SHA256: 76b164abf26858ef326330f46b01ba072f1c4a0e5b1284f915e41247bcacac22
+          LLAMA_CPP_URL: https://github.com/ggml-org/llama.cpp/releases/download/b13895/llama-b13895-bin-ubuntu-x64.tar.gz
+          LLAMA_CPP_SHA256: 81ceae9d635a396eb11a4e4d57249a70f5a59861aa32b8f43ff191abae753ae3
+        run: |
+          mkdir -p /tmp/llama-cpp
+          curl -fsSL --retry 3 -o /tmp/llama-cpp.tar.gz "$LLAMA_CPP_URL"
+          curl -fsSL --retry 3 -o /tmp/model.gguf "$MODEL_URL"
+          # Both files are run or read here, so they must be the ones tested.
+          echo "$LLAMA_CPP_SHA256  /tmp/llama-cpp.tar.gz" | sha256sum --check
+          echo "$MODEL_SHA256  /tmp/model.gguf" | sha256sum --check
+          tar -xzf /tmp/llama-cpp.tar.gz -C /tmp/llama-cpp
+          server="$(find /tmp/llama-cpp -name llama-server -type f)"
+
+          nohup "$server" --model /tmp/model.gguf --host 127.0.0.1 --port 8080 \
+            --ctx-size 8192 --parallel 1 > /tmp/llama-server.log 2>&1 &
+
+          for attempt in $(seq 60); do
+            if curl -fsS http://127.0.0.1:8080/health; then
+              echo "url=http://127.0.0.1:8080" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 2
+          done
+
+          cat /tmp/llama-server.log
+          exit 1
+
       - name: Fetch the current index and rebuild the dataset
+        env:
+          FINE_TUNED_SERVER_URL: ${{ steps.model.outputs.url }}
         run: |
           # The build writes over the committed file, so the jobs being served
           # now are kept aside for the check below to compare against.
@@ -61,7 +99,8 @@ jobs:
             --input-path data/raw/simplify_new_grad_jobs.csv \
             --output-path data/processed/early_career_global_jobs.csv \
             --summary-path /tmp/early-career-build-summary.json \
-            --summary-markdown-path /tmp/early-career-build-summary.md
+            --summary-markdown-path /tmp/early-career-build-summary.md \
+            ${FINE_TUNED_SERVER_URL:+--fine-tuned-server-url "$FINE_TUNED_SERVER_URL"}
 
       - name: Validate refreshed dataset
         run: |

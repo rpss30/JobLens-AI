@@ -67,3 +67,19 @@ def test_early_career_refresh_commits_both_the_index_and_the_dataset() -> None:
 
     assert "data/processed/early_career_global_jobs.csv" in commit_block
     assert "data/raw/simplify_new_grad_jobs.csv" in commit_block
+
+
+def test_early_career_refresh_survives_the_fine_tuned_model_failing() -> None:
+    """A model that cannot start costs better labels, never the refresh."""
+    workflow_text = WORKFLOW_PATH.read_text(encoding="utf-8")
+
+    model_block = workflow_text[
+        workflow_text.index("- name: Start the fine-tuned model") :
+        workflow_text.index("- name: Fetch the current index")
+    ]
+
+    assert "if: vars.FINE_TUNED_MODEL_URL != ''" in model_block
+    assert "continue-on-error: true" in model_block
+    # Checked before the server starts, since it runs what was downloaded.
+    assert model_block.count("sha256sum --check") == 2
+    assert model_block.rindex("sha256sum --check") < model_block.index("nohup")

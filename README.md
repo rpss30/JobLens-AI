@@ -20,20 +20,19 @@ Ingestion            per-provider normalizers, 3-tier deduplication
     │                (stable ID → source URL → visible identity),
     │                Canada-aware location filtering
     ▼
-Skill extraction     Groq (openai/gpt-oss-120b) at temperature 0, against a
-    │                validated JSON contract with versioned prompts and
-    │                per-skill confidence
-    │                  └── falls back to a deterministic skill dictionary
+Skill extraction     Canada: Groq (openai/gpt-oss-120b) at temperature 0
+    │                Early career: a fine-tuned 1.5B model, run in the refresh
+    │                  └── both fall back to a fixed skill dictionary
     ▼
-Validation           13 gates; a degraded snapshot never ships
-    │
+Validation           drops bad postings; blocks a refresh that is empty,
+    │                unreadable, or has lost over a third of its jobs
     ▼
 PostgreSQL ──► FastAPI ──► match engine ──► Next.js frontend
 ```
 
-The weekly refresh runs in GitHub Actions. It re-fetches every board, re-extracts
-only the postings whose description changed, and merges the result just once all
-13 gates pass.
+The weekly refreshes run in GitHub Actions. They fetch the postings again, extract
+skills only where a description is new or has changed, and publish the result once
+it passes validation.
 
 The match engine weights skills by role-specific market demand, separates
 required from preferred, and parses stated experience requirements. Job search
@@ -44,20 +43,38 @@ fit summary; resume text is never written to logs, and a test asserts it.
 
 Python 3 · FastAPI · PostgreSQL · Alembic · Next.js · TypeScript · Docker · AWS Lightsail
 
-## Skill extraction quality
+## Fine-tuned skill extractor
 
-Scored against 12 hand-labelled postings in `data/evaluation/`:
+JobLens runs its own small model as well as calling a hosted one. I fine-tuned
+Qwen2.5-1.5B with LoRA on 194 postings labelled by `gpt-oss-120b`, reduced it to
+4-bit (3.1 GB to 1 GB), and run it on an ordinary GitHub Actions machine, with no
+graphics card and no cost per posting.
 
-| Extractor | Precision | Recall | F1 |
+Scored on 50 postings checked by hand and kept out of training:
+
+| Extractor | Recall | Precision | F1 |
 | --- | ---: | ---: | ---: |
-| Deterministic dictionary (fallback tier) | 95.0% | 78.1% | 80.0% |
+| Base model, before training | 37.7% | 60.0% | 40.6% |
+| Skill dictionary alone | 56.8% | 93.0% | 68.6% |
+| Fine-tuned model alone | 62.4% | 83.5% | 68.7% |
+| **Fine-tuned model and dictionary, as used** | 72.3% | 88.1% | **78.3%** |
+| Groq `gpt-oss-120b`, the teacher | 89.5% | 90.9% | 88.6% |
+
+The model alone only matches the dictionary, but each finds skills the other
+misses. It sometimes invents skills, so any the posting never names are dropped.
+Groq is still better, so Canada postings keep using it, and existing Groq labels
+are never replaced.
+
+[Download the model](https://huggingface.co/rpss30/joblens-skill-extractor) ·
+[Training, results and limits](docs/model-card.md) ·
+[Training notebook](notebooks/train_skill_extractor.ipynb)
+
+To score the saved Groq labels yourself, without calling Groq:
 
 ```bash
-venv/bin/python scripts/evaluate_skill_extraction.py
+venv/bin/python scripts/evaluate_skill_extraction.py --provider saved_groq \
+  --evaluation-path data/evaluation/hand_checked_cases.json
 ```
-
-The hosted Groq extractor is measured in production instead, where it currently
-resolves 97.9% of postings; scoring it on this eval set is not yet wired up.
 
 ## Run locally
 

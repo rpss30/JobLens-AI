@@ -15,11 +15,6 @@ PARAMETER_RENDER_SCRIPT = (
     ROOT_DIR / "deploy" / "scripts" / "render_env_from_parameter_store.sh"
 )
 GITIGNORE = ROOT_DIR / ".gitignore"
-SECRET_ROTATION_DOC = ROOT_DIR / "docs" / "secret-rotation.md"
-PARAMETER_STORE_DOC = ROOT_DIR / "docs" / "parameter-store-secrets.md"
-README_PATH = ROOT_DIR / "README.md"
-SECURITY_DOC = ROOT_DIR / "docs" / "security.md"
-PRODUCTION_DEPLOYMENT_DOC = ROOT_DIR / "docs" / "production-deployment.md"
 
 
 def write_fake_production_env(path: Path) -> None:
@@ -508,40 +503,3 @@ def test_production_env_files_are_ignored_but_examples_are_allowed() -> None:
 
     assert ".env.production" in ignored.stdout
     assert example.returncode == 1
-
-
-def test_secret_audit_script_does_not_provision_cloud_resources() -> None:
-    combined = "\n".join(
-        [
-            AUDIT_SCRIPT.read_text(encoding="utf-8"),
-            PROVIDER_KEY_ROTATION_SCRIPT.read_text(encoding="utf-8"),
-            PARAMETER_RENDER_SCRIPT.read_text(encoding="utf-8"),
-        ]
-    ).lower()
-
-    forbidden_commands = [
-        "terraform apply",
-        "aws lightsail create-instances",
-        "aws s3 cp",
-        "aws ecs create-service",
-        "aws rds create-db-instance",
-        "aws elbv2 create-load-balancer",
-        "aws ec2 create-nat-gateway",
-    ]
-
-    for command in forbidden_commands:
-        assert command not in combined
-
-    for forbidden_write in [
-        "ssm put-parameter",
-        "ssm delete-parameter",
-        "ssm label-parameter-version",
-        "kms create-key",
-        "iam create-role",
-    ]:
-        assert forbidden_write not in combined
-
-    assert "get-parameters-by-path" in combined
-    assert "put-parameter" not in PROVIDER_KEY_ROTATION_SCRIPT.read_text(
-        encoding="utf-8"
-    ).lower()

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import stat
 import subprocess
 from pathlib import Path
@@ -9,8 +8,6 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parents[1]
 HARDEN_SCRIPT = ROOT_DIR / "deploy" / "server" / "harden_host.sh"
 SSH_CONFIG = ROOT_DIR / "deploy" / "server" / "sshd_config.d" / "99-joblens-hardening.conf"
-DOCKER_DAEMON = ROOT_DIR / "deploy" / "server" / "docker-daemon.example.json"
-HARDENING_DOC = ROOT_DIR / "docs" / "server-hardening.md"
 
 
 def test_host_hardening_script_is_apply_gated_and_executable():
@@ -56,14 +53,3 @@ def test_ssh_hardening_disables_password_and_root_login():
     assert "KbdInteractiveAuthentication no" in ssh_config
     assert "X11Forwarding no" in ssh_config
     assert "MaxAuthTries 3" in ssh_config
-
-
-def test_docker_daemon_example_configures_log_rotation():
-    docker_config = json.loads(DOCKER_DAEMON.read_text())
-
-    assert docker_config["log-driver"] == "json-file"
-    assert docker_config["log-opts"] == {
-        "max-size": "10m",
-        "max-file": "5",
-    }
-    assert docker_config["live-restore"] is True

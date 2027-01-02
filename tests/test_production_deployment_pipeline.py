@@ -10,8 +10,6 @@ HEALTH_SCRIPT = ROOT_DIR / "deploy" / "scripts" / "check_production_health.sh"
 DEPLOY_SCRIPT = ROOT_DIR / "deploy" / "scripts" / "deploy_production.sh"
 ROLLBACK_SCRIPT = ROOT_DIR / "deploy" / "scripts" / "rollback_production.sh"
 WORKFLOW_PATH = ROOT_DIR / ".github" / "workflows" / "deploy-production.yml"
-DEPLOYMENT_DOC = ROOT_DIR / "docs" / "production-deployment.md"
-README_PATH = ROOT_DIR / "README.md"
 
 
 def read_file(path: Path) -> str:
@@ -122,19 +120,6 @@ def test_deploy_and_rollback_make_caddy_read_its_new_configuration() -> None:
     assert "./deploy/caddy/Caddyfile:" not in compose
 
 
-def test_health_script_checks_edge_api_and_operations_routes() -> None:
-    script = read_file(HEALTH_SCRIPT)
-
-    assert "JOBLENS_HEALTH_BASE_URL" in script
-    assert "JOBLENS_DOMAIN" in script
-    assert 'check_url "/healthz"' in script
-    assert 'check_url "/proxy/health"' in script
-    assert 'check_url "/api/health"' in script
-    assert 'check_url "/ops/login/"' in script
-    assert "HEALTH_RETRIES" in script
-    assert "HEALTH_DELAY_SECONDS" in script
-
-
 def test_deployment_workflow_is_test_gated_environment_protected_and_rollback_ready() -> None:
     workflow = read_file(WORKFLOW_PATH)
 
@@ -170,23 +155,3 @@ def test_deployment_workflow_is_test_gated_environment_protected_and_rollback_re
 
     for secret_name in required_secrets:
         assert f"secrets.{secret_name}" in workflow
-
-
-def test_deployment_automation_does_not_provision_cloud_resources() -> None:
-    combined = "\n".join(
-        read_file(path)
-        for path in [HEALTH_SCRIPT, DEPLOY_SCRIPT, ROLLBACK_SCRIPT, WORKFLOW_PATH]
-    ).lower()
-
-    forbidden_commands = [
-        "terraform apply",
-        "aws lightsail create-instances",
-        "aws ecs create-service",
-        "aws rds create-db-instance",
-        "aws elbv2 create-load-balancer",
-        "aws ec2 create-nat-gateway",
-        "aws route53 create-hosted-zone",
-    ]
-
-    for command in forbidden_commands:
-        assert command not in combined

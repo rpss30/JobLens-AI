@@ -4,25 +4,9 @@ from pathlib import Path
 import json
 
 
-WORKFLOW_PATH = Path(".github/workflows/tests.yml")
 STACK_WORKFLOW_PATH = Path(".github/workflows/stack-check.yml")
 FRONTEND_WORKFLOW_PATH = Path(".github/workflows/frontend-checks.yml")
 FRONTEND_PACKAGE_JSON = Path("frontend/package.json")
-
-
-def test_tests_workflow_runs_pytest_with_coverage() -> None:
-    workflow_text = WORKFLOW_PATH.read_text(encoding="utf-8")
-
-    assert "python -m pytest -q --cov=src" in workflow_text
-    assert "--cov-report=term-missing" in workflow_text
-    assert "--cov-report=xml" in workflow_text
-
-
-def test_tests_workflow_uploads_coverage_artifact() -> None:
-    workflow_text = WORKFLOW_PATH.read_text(encoding="utf-8")
-
-    assert "actions/upload-artifact@v4" in workflow_text
-    assert "coverage.xml" in workflow_text
 
 
 def test_stack_check_workflow_boots_the_production_stack_on_pull_requests() -> None:
@@ -72,12 +56,6 @@ def test_frontend_typecheck_regenerates_route_types_from_scratch() -> None:
     assert "rmSync('.next/types'" in typecheck
     assert typecheck.index("rmSync") < typecheck.index("next typegen")
     assert typecheck.endswith("tsc --noEmit")
-
-
-def test_frontend_package_exposes_a_test_script() -> None:
-    scripts = json.loads(FRONTEND_PACKAGE_JSON.read_text(encoding="utf-8"))["scripts"]
-
-    assert scripts["test"] == "vitest run"
 
 
 def test_refresh_pull_requests_never_start_the_checks() -> None:

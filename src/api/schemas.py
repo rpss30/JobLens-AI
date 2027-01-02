@@ -662,6 +662,19 @@ class ResumeAnalysis(BaseModel):
     explanation: str
 
 
+class UnreadableJob(BaseModel):
+    """A posting whose description could not be read, so it has no score."""
+
+    job_id: str
+    title: str
+    company: str
+    company_domain: str
+    location: str
+    role_category: str
+    date_posted: str
+    source_url: str
+
+
 class AnalyzeResponse(BaseModel):
     dataset_name: str
     best_role: str
@@ -674,4 +687,5 @@ class AnalyzeResponse(BaseModel):
     )
     role_scores: list[RoleScore]
     top_matching_jobs: list[JobMatch]
+    unreadable_jobs: list[UnreadableJob] = Field(default_factory=list)
     resume_analysis: ResumeAnalysis | None = None

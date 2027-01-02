@@ -84,6 +84,46 @@ def extract_skills(description: str) -> list[str]:
     return found_skills
 
 
+# One of these anywhere in a title makes it a tech job, and says which kind.
+# Checked in order, so "AI Software Developer" is software before it is AI.
+TECH_TITLE_TERMS = {
+    "Software Engineering": [
+        "software", "developer", "programmer", "backend", "back end",
+        "frontend", "front end", "full stack", "fullstack", "mobile", "ios",
+        "android", "firmware", "embedded", "cybersecurity", "cyber security",
+        "security engineer", "application engineer", "compiler", "python", "java",
+    ],
+    "AI/ML": [
+        "ai", "ml", "artificial intelligence", "machine learning",
+        "deep learning", "computer vision", "nlp", "llm", "applied scientist",
+    ],
+    "Data Science": ["data scientist", "data science"],
+    "Analytics": [
+        "data analyst", "data analytics", "product analyst", "business intelligence",
+    ],
+    "Data Engineering": ["data", "database", "analytics engineer"],
+    "Cloud/AWS": [
+        "cloud", "aws", "devops", "sre", "site reliability", "infrastructure",
+        "platform",
+    ],
+}
+
+
+def get_tech_role_from_title(title: str) -> str:
+    """Return the role a title's tech terms point to, or an empty string.
+
+    Whole words only, or "ai" would be found inside "email". Punctuation is
+    read as a space, so "back-end" and "back end" are the same term.
+    """
+    words = re.sub(r"[^a-z0-9]+", " ", str(title).lower())
+
+    for role_category, terms in TECH_TITLE_TERMS.items():
+        if any(re.search(rf"\b{term}s?\b", words) for term in terms):
+            return role_category
+
+    return ""
+
+
 def categorize_role(title: str, description: str) -> str:
     """Assign a role category using title first, then description."""
     title_text = normalize_text(title)
@@ -142,8 +182,16 @@ def categorize_role(title: str, description: str) -> str:
     ):
         return "Software Engineering"
 
-    if any(word in title_text for word in ["analyst", "business intelligence", "product analyst"]):
+    if "data science" not in title_text and any(
+        word in title_text
+        for word in ["analyst", "business intelligence", "product analyst"]
+    ):
         return "Analytics"
+
+    tech_role = get_tech_role_from_title(title)
+
+    if tech_role:
+        return tech_role
 
     # Fallback description-based rules.
     if any(word in full_text for word in ["machine learning", "pytorch", "tensorflow", "nlp", "embeddings"]):

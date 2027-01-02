@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 
 from src.skill_extraction.normalizer import (
     SKILL_ALIASES,
@@ -15,6 +16,13 @@ REQUIRED_SKILL = "required"
 PREFERRED_SKILL = "preferred"
 UNKNOWN_SKILL_REQUIREMENT = "unknown"
 PREFERRED_SKILL_WEIGHT_MULTIPLIER = 0.5
+
+# One analysis asks about the same posting and skill several times, and the
+# answer depends only on the posting, so it is worked out once and reused. The
+# limits keep memory bounded and leave room for every bundled dataset.
+_MAX_REMEMBERED_DESCRIPTIONS = 1_000
+_MAX_REMEMBERED_SKILLS = 2_000
+_MAX_REMEMBERED_ANSWERS = 20_000
 
 _REQUIRED_CONTEXT_PATTERN = re.compile(
     r"\b(required|required qualifications?|requirements?|must have|need|needs|"
@@ -30,7 +38,9 @@ _PREFERRED_CONTEXT_PATTERN = re.compile(
 )
 
 
-def _skill_search_phrases(skill: str) -> list[str]:
+@lru_cache(maxsize=_MAX_REMEMBERED_SKILLS)
+def _skill_search_patterns(skill: str) -> tuple[re.Pattern[str], ...]:
+    """Return a search pattern for each way a posting might write the skill."""
     normalized_skill = normalize_skill_key(skill)
     phrases = {normalize_skill_text(skill), normalized_skill}
 
@@ -39,40 +49,42 @@ def _skill_search_phrases(skill: str) -> list[str]:
             phrases.add(normalize_skill_text(alias))
             phrases.add(normalize_skill_text(canonical))
 
-    return sorted(
-        {phrase for phrase in phrases if phrase},
-        key=lambda value: (-len(value), value),
-    )
+    patterns = []
 
-
-def _find_phrase_contexts(
-    description: object,
-    phrases: list[str],
-) -> list[tuple[str, int, int]]:
-    raw_description = re.sub(r"\s+", " ", str(description or "")).strip()
-
-    if not raw_description:
-        return []
-
-    contexts = []
-
-    for raw_segment in re.split(r"[.;•]+", raw_description):
-        segment = normalize_skill_text(raw_segment)
-
-        if not segment:
+    for phrase in sorted(phrases):
+        if not phrase:
             continue
 
-        for phrase in phrases:
-            phrase_pattern = r"\s+".join(re.escape(part) for part in phrase.split())
-            pattern = re.compile(
+        phrase_pattern = r"\s+".join(re.escape(part) for part in phrase.split())
+        patterns.append(
+            re.compile(
                 rf"(?<![a-z0-9+#]){phrase_pattern}(?![a-z0-9+#])",
                 re.IGNORECASE,
             )
+        )
 
-            for match in pattern.finditer(segment):
-                contexts.append((segment, match.start(), match.end()))
+    return tuple(patterns)
 
-    return contexts
+
+@lru_cache(maxsize=_MAX_REMEMBERED_DESCRIPTIONS)
+def _description_segments(description: str) -> tuple[str, ...]:
+    """Split a description into cleaned sentences."""
+    raw_description = re.sub(r"\s+", " ", description).strip()
+    segments = (
+        normalize_skill_text(raw_segment)
+        for raw_segment in re.split(r"[.;•]+", raw_description)
+    )
+
+    return tuple(segment for segment in segments if segment)
+
+
+def _find_skill_contexts(description: str, skill: str) -> list[tuple[str, int, int]]:
+    return [
+        (segment, match.start(), match.end())
+        for segment in _description_segments(description)
+        for pattern in _skill_search_patterns(skill)
+        for match in pattern.finditer(segment)
+    ]
 
 
 def _nearest_cue_distance(
@@ -96,7 +108,12 @@ def _nearest_cue_distance(
 
 def classify_skill_requirement(skill: str, description: object) -> str:
     """Classify one extracted skill from nearby job-description wording."""
-    contexts = _find_phrase_contexts(description, _skill_search_phrases(skill))
+    return _classify_skill_in_description(skill, str(description or ""))
+
+
+@lru_cache(maxsize=_MAX_REMEMBERED_ANSWERS)
+def _classify_skill_in_description(skill: str, description: str) -> str:
+    contexts = _find_skill_contexts(description, skill)
 
     if not contexts:
         return UNKNOWN_SKILL_REQUIREMENT

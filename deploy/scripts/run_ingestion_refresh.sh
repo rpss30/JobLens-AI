@@ -8,8 +8,6 @@ INGESTION_OUTPUT_DIR="${INGESTION_OUTPUT_DIR:-deploy/ingestion}"
 INGESTION_STATUS_FILE="${INGESTION_STATUS_FILE:-${INGESTION_OUTPUT_DIR}/latest_ingestion_refresh.json}"
 INGESTION_DATASET_NAME="${INGESTION_DATASET_NAME:-canada_jobs}"
 INGESTION_MAX_JOBS="${INGESTION_MAX_JOBS:-72}"
-INGESTION_MAX_PER_COMPANY="${INGESTION_MAX_PER_COMPANY:-6}"
-INGESTION_MAX_PER_LOCATION="${INGESTION_MAX_PER_LOCATION:-18}"
 INGESTION_DELAY_SECONDS="${INGESTION_DELAY_SECONDS:-1}"
 CANADA_RAW_OUTPUT_PATH="${CANADA_RAW_OUTPUT_PATH:-/app/data/raw/canada_jobs.csv}"
 CANADA_SNAPSHOT_OUTPUT_PATH="${CANADA_SNAPSHOT_OUTPUT_PATH:-/app/data/processed/canada_jobs_snapshot.csv}"
@@ -104,8 +102,6 @@ on_exit() {
 trap on_exit EXIT
 
 require_positive_integer INGESTION_MAX_JOBS "${INGESTION_MAX_JOBS}"
-require_positive_integer INGESTION_MAX_PER_COMPANY "${INGESTION_MAX_PER_COMPANY}"
-require_positive_integer INGESTION_MAX_PER_LOCATION "${INGESTION_MAX_PER_LOCATION}"
 require_nonnegative_number INGESTION_DELAY_SECONDS "${INGESTION_DELAY_SECONDS}"
 
 if [[ ! -f "${DEPLOY_ENV_FILE}" ]]; then
@@ -140,8 +136,6 @@ container_exec python scripts/build_canada_jobs_snapshot.py \
   --input-path "${CANADA_RAW_OUTPUT_PATH}" \
   --output-path "${CANADA_SNAPSHOT_OUTPUT_PATH}" \
   --max-jobs "${INGESTION_MAX_JOBS}" \
-  --max-per-company "${INGESTION_MAX_PER_COMPANY}" \
-  --max-per-location "${INGESTION_MAX_PER_LOCATION}" \
   --delay-seconds "${INGESTION_DELAY_SECONDS}" \
   --summary-path "${CONTAINER_RUN_DIR}/canada-snapshot-summary.json" \
   --summary-markdown-path "${CONTAINER_RUN_DIR}/canada-snapshot-summary.md" \

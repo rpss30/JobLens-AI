@@ -21,6 +21,18 @@ ATS_HOSTS = {
     "taleo.net",
     "breezy.hr",
     "recruitee.com",
+    "adp.com",
+    "avature.net",
+    "clearcompany.com",
+    "csod.com",
+    "dayforcehcm.com",
+    "hibob.com",
+    "jibeapply.com",
+    "oraclecloud.com",
+    "paylocity.com",
+    "recruitingbypaycor.com",
+    "rippling.com",
+    "ultipro.com",
 }
 
 

@@ -18,7 +18,7 @@ import pandas as pd
 ROOT_DIR = Path(__file__).resolve().parents[1]
 sys.path.append(str(ROOT_DIR))
 
-from src.ingestion.canada_jobs import select_balanced_jobs
+from src.ingestion.canada_jobs import MAX_SNAPSHOT_JOBS, select_balanced_jobs
 from src.processing.job_processor import (
     categorize_role,
     extract_skills as extract_skills_deterministic,
@@ -398,9 +398,7 @@ def main(
     *,
     input_path: Path = DEFAULT_INPUT_PATH,
     output_path: Path = DEFAULT_OUTPUT_PATH,
-    max_jobs: int = 72,
-    max_per_company: int = 6,
-    max_per_location: int = 18,
+    max_jobs: int = MAX_SNAPSHOT_JOBS,
     delay_seconds: float = 1,
     summary_path: Path | None = None,
     summary_markdown_path: Path | None = None,
@@ -413,8 +411,6 @@ def main(
     selected_jobs = select_balanced_jobs(
         candidates,
         max_jobs=max_jobs,
-        max_per_company=max_per_company,
-        max_per_location=max_per_location,
     )
     existing_rows = load_existing_extractions(output_path)
     processed_rows = process_selected_jobs(
@@ -454,9 +450,7 @@ if __name__ == "__main__":
     )
     parser.add_argument("--input-path", type=Path, default=DEFAULT_INPUT_PATH)
     parser.add_argument("--output-path", type=Path, default=DEFAULT_OUTPUT_PATH)
-    parser.add_argument("--max-jobs", type=int, default=72)
-    parser.add_argument("--max-per-company", type=int, default=6)
-    parser.add_argument("--max-per-location", type=int, default=18)
+    parser.add_argument("--max-jobs", type=int, default=MAX_SNAPSHOT_JOBS)
     parser.add_argument("--delay-seconds", type=float, default=1)
     parser.add_argument("--summary-path", type=Path)
     parser.add_argument("--summary-markdown-path", type=Path)
@@ -468,8 +462,6 @@ if __name__ == "__main__":
         input_path=arguments.input_path,
         output_path=arguments.output_path,
         max_jobs=arguments.max_jobs,
-        max_per_company=arguments.max_per_company,
-        max_per_location=arguments.max_per_location,
         delay_seconds=arguments.delay_seconds,
         summary_path=arguments.summary_path,
         summary_markdown_path=arguments.summary_markdown_path,

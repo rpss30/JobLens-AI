@@ -1,4 +1,4 @@
-from src.processing.job_processor import extract_skills
+from src.processing.job_processor import extract_skills, mentions_skill
 
 
 def test_extract_skills_detects_database_and_backend_terms():
@@ -52,3 +52,41 @@ def test_extract_skills_detects_cloud_terms():
     assert "terraform" in skills
     assert "kubernetes" in skills
     assert "ci/cd" in skills
+
+
+def test_extract_skills_finds_names_that_start_or_end_with_a_symbol():
+    skills = extract_skills("Build services in C#, .NET and Python.")
+
+    assert {"c#", ".net", "python"} <= set(skills)
+
+
+def test_mentions_skill_keeps_similar_names_apart():
+    assert mentions_skill("c++", "modern c++, linux")
+    assert mentions_skill("c", "written in c, not rust")
+    assert not mentions_skill("c", "modern c++ and c# services")
+    assert not mentions_skill("java", "javascript")
+
+
+def test_extract_skills_ignores_skill_names_used_as_ordinary_words():
+    skills = extract_skills(
+        "Go-to-market teams excel here. We go further, react to feedback, "
+        "spark ideas and give swift replies. Internship starts Spring 2027."
+    )
+
+    assert skills == []
+
+
+def test_extract_skills_finds_the_same_names_written_as_tools():
+    skills = extract_skills(
+        "Tools: Go, Excel, React-based apps, Spark, Swift, SOAP and Spring Boot."
+    )
+
+    assert set(skills) == {
+        "go",
+        "excel",
+        "react",
+        "spark",
+        "swift",
+        "soap",
+        "spring boot",
+    }

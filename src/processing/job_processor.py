@@ -2,7 +2,7 @@
 
 import re
 import pandas as pd
-from src.config.skills import TECH_SKILLS
+from src.config.skills import ORDINARY_WORD_SKILLS, TECH_SKILLS
 
 RAW_JOB_REQUIRED_COLUMNS = [
     "title",
@@ -50,14 +50,35 @@ def normalize_text(text: str) -> str:
     return text.strip()
 
 
+def mentions_skill(skill: str, text: str) -> bool:
+    """Say whether the text names this skill as a whole word.
+
+    `\\b` needs a letter or digit on one side, so it can never match the end of
+    "c#" or the start of ".net". Counting + and # as part of a word fixes that
+    and stops "c" being found inside "c++".
+
+    Pass the text with its original capitals: they are what tells a skill such
+    as Swift from the ordinary word.
+    """
+    tool_name = ORDINARY_WORD_SKILLS.get(skill.lower())
+    # "-to-" keeps "Go-to-Market" from counting as the language.
+    pattern = (
+        rf"(?<![\w+#]){re.escape(tool_name or skill)}(?![\w+#]|-to-)"
+    )
+    flags = 0 if tool_name else re.IGNORECASE
+    return re.search(pattern, text, flags) is not None
+
+
 def extract_skills(description: str) -> list[str]:
     """Extract known technical skills from a job description."""
-    description = normalize_text(description)
+    if pd.isna(description):
+        return []
+
+    description = re.sub(r"\s+", " ", description)
     found_skills = []
 
     for skill in TECH_SKILLS:
-        pattern = r"\b" + re.escape(skill.lower()) + r"\b"
-        if re.search(pattern, description):
+        if mentions_skill(skill, description):
             found_skills.append(skill)
 
     return found_skills

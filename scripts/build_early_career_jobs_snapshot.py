@@ -179,7 +179,7 @@ def process_early_career_jobs(
 
         if row is None:
             dropped_count += 1
-            print(f"    dropped: no description could be read for this posting")
+            print("    not ranked: no description could be read for this posting")
             continue
 
         processed_rows.append(row)
@@ -286,8 +286,8 @@ def main(
 
     if dropped_count:
         print(
-            f"Dropped {dropped_count} postings whose description could not be "
-            "read from their board."
+            f"Left {dropped_count} postings out of the ranking: no description "
+            "could be read for them."
         )
     print(f"Saved processed dataset to {output_path}.")
     print()

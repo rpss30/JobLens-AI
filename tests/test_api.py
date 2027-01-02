@@ -1782,3 +1782,55 @@ def test_saved_jobs_return_503_when_database_unavailable(monkeypatch) -> None:
         ).status_code
         == 503
     )
+
+
+def analyze_early_career(**overrides) -> dict:
+    response = client.post(
+        "/analyze",
+        json={
+            "current_skills": ["Python", "SQL"],
+            "dataset_name": "early_career_global",
+            **overrides,
+        },
+    )
+
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_unreadable_postings_are_listed_apart_from_the_ranking() -> None:
+    data = analyze_early_career()
+
+    # Newest first. Left out: the posting that was read, the same opening listed
+    # again under another link, and a link that is not a web address.
+    assert [job["company"] for job in data["unreadable_jobs"]] == [
+        "Contoso",
+        "Northwind",
+    ]
+    assert not {"Contoso", "Northwind"} & {
+        job["company"] for job in data["top_matching_jobs"]
+    }
+    assert data["jobs_analyzed"] == sum(
+        role["sample_size"] for role in data["role_scores"]
+    )
+
+
+def test_unreadable_postings_follow_the_search_filters() -> None:
+    data = analyze_early_career(target_roles=["Software Engineer", "Data Engineer"])
+
+    assert [job["company"] for job in data["unreadable_jobs"]] == ["Contoso"]
+
+
+def test_other_datasets_have_no_unreadable_postings() -> None:
+    data = analyze_early_career(dataset_name="canada_snapshot")
+
+    assert data["unreadable_jobs"] == []
+
+
+def test_unreadable_postings_do_not_wear_the_job_boards_logo() -> None:
+    domains = {
+        job["company"]: job["company_domain"]
+        for job in analyze_early_career()["unreadable_jobs"]
+    }
+
+    assert domains["Contoso"] == "contoso.com"

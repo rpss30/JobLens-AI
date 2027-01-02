@@ -9,6 +9,7 @@ import { ResultsActions } from "@/components/domain/ResultsActions";
 import { ResultsHero } from "@/components/domain/ResultsHero";
 import { RoleFitPanel } from "@/components/domain/RoleFitPanel";
 import { SkillGapPanel } from "@/components/domain/SkillGapPanel";
+import { UnreadableJobsPanel } from "@/components/domain/UnreadableJobsPanel";
 import { Section } from "@/components/layout/PageHeader";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -268,6 +269,7 @@ export function AnalysisResults({
             roleScores={response.role_scores}
             datasetName={datasetName}
           />
+          <UnreadableJobsPanel jobs={response.unreadable_jobs} />
         </Section>
       </div>
 

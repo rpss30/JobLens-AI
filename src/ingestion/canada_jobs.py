@@ -2,49 +2,39 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from datetime import UTC, date, datetime
 from typing import Iterable
 
 from src.ingestion.canada_locations import normalize_canadian_location
-from src.processing.job_processor import categorize_role
+from src.processing.job_processor import (
+    categorize_role,
+    get_tech_role_from_title,
+)
 
 
-TARGET_TITLE_TERMS = {
-    "ai engineer",
-    "analytics engineer",
-    "applied scientist",
-    "artificial intelligence",
-    "backend developer",
-    "backend engineer",
-    "business intelligence analyst",
-    "cloud architect",
-    "cloud engineer",
-    "data analyst",
-    "data engineer",
-    "data scientist",
-    "devops engineer",
-    "full stack developer",
-    "full stack engineer",
-    "infrastructure engineer",
-    "machine learning",
-    "ml engineer",
-    "platform engineer",
-    "product analyst",
-    "site reliability engineer",
-    "software developer",
-    "software engineer",
-}
+# A posting costs about 1,800 Groq tokens to label and the account allows
+# 200,000 a day, so labelling all 100 from scratch still fits in one run.
+MAX_SNAPSHOT_JOBS = 100
 
+# Other professions, some of which name a tech product they work with. Phrases
+# such as "accounting specialist" rather than "accounting", which would also
+# turn away a software engineer on an accounting team.
 EXCLUDED_TITLE_TERMS = {
     "account executive",
+    "accounting specialist",
+    "adoption specialist",
     "customer success",
     "data annotation",
+    "designer",
     "director",
     "future opportunities",
     "legal",
     "manager",
     "marketing",
+    "performance partner",
+    "product owner",
     "recruiter",
     "sales",
     "vice president",
@@ -67,13 +57,14 @@ def is_target_technical_job(job: dict[str, object]) -> bool:
     if not title:
         return False
 
-    if any(term in title for term in EXCLUDED_TITLE_TERMS):
+    # Whole words, or "sales" would turn away a Salesforce developer.
+    if any(re.search(rf"\b{term}s?\b", title) for term in EXCLUDED_TITLE_TERMS):
         return False
 
     if title.startswith("vp ") or title.startswith("vp,"):
         return False
 
-    return any(term in title for term in TARGET_TITLE_TERMS)
+    return bool(get_tech_role_from_title(title))
 
 
 def parse_posting_date(value: object) -> datetime | None:
@@ -268,11 +259,13 @@ def posting_sort_key(job: dict[str, object]) -> tuple[str, str, str]:
 def select_balanced_jobs(
     jobs: Iterable[dict[str, object]],
     *,
-    max_jobs: int = 72,
-    max_per_company: int = 6,
-    max_per_location: int = 18,
+    max_jobs: int = MAX_SNAPSHOT_JOBS,
 ) -> list[dict[str, object]]:
-    """Select a deterministic role-balanced snapshot with source diversity."""
+    """Choose which jobs to keep when there are more than fit.
+
+    Roles take turns, and each turn goes to the city and then the employer with
+    the fewest jobs so far. That order is what keeps the result varied.
+    """
     candidates = sorted(
         jobs,
         key=posting_sort_key,
@@ -290,48 +283,21 @@ def select_balanced_jobs(
     location_counts: Counter[str] = Counter()
 
     while len(selected) < max_jobs and any(category_queues.values()):
-        selected_this_round = False
-
-        for category in sorted(category_queues):
-            queue = category_queues[category]
-            eligible_jobs = [
-                (index, job)
-                for index, job in enumerate(queue)
-                if company_counts[str(job.get("company", "")).strip()]
-                < max_per_company
-                and location_counts[str(job.get("location", "")).strip()]
-                < max_per_location
-            ]
-
-            if not eligible_jobs:
-                queue.clear()
+        for queue in category_queues.values():
+            if not queue or len(selected) >= max_jobs:
                 continue
 
-            selected_index, job = min(
-                eligible_jobs,
+            # On a tie min keeps the first, which is the newest posting.
+            job = min(
+                queue,
                 key=lambda item: (
-                    location_counts[
-                        str(item[1].get("location", "")).strip()
-                    ],
-                    company_counts[
-                        str(item[1].get("company", "")).strip()
-                    ],
-                    item[0],
+                    location_counts[str(item.get("location", "")).strip()],
+                    company_counts[str(item.get("company", "")).strip()],
                 ),
             )
-            queue.pop(selected_index)
-
-            company = str(job.get("company", "")).strip()
-            location = str(job.get("location", "")).strip()
+            queue.remove(job)
             selected.append(job)
-            company_counts[company] += 1
-            location_counts[location] += 1
-            selected_this_round = True
-
-            if len(selected) >= max_jobs:
-                break
-
-        if not selected_this_round:
-            break
+            company_counts[str(job.get("company", "")).strip()] += 1
+            location_counts[str(job.get("location", "")).strip()] += 1
 
     return selected

@@ -1,14 +1,14 @@
-export const DEFAULT_DATASET = "canada_snapshot";
+export const DEFAULT_DATASET = "early_career_global";
 
 export const LOCAL_DATASETS = [
   {
-    value: "canada_snapshot",
-    label: "Canada snapshot",
+    value: "early_career_global",
+    label: "Global early career",
     group: "Bundled datasets",
   },
   {
-    value: "early_career_global",
-    label: "Global early career",
+    value: "canada_snapshot",
+    label: "Canada snapshot",
     group: "Bundled datasets",
   },
   {
@@ -20,7 +20,7 @@ export const LOCAL_DATASETS = [
 
 /**
  * Reads the active dataset from a page's search params, falling back to the
- * richest bundled dataset so first-time visitors see real postings.
+ * early-career dataset, since new grads are who JobLens is mainly for.
  */
 export function resolveDataset(value: string | string[] | undefined): string {
   if (Array.isArray(value)) {

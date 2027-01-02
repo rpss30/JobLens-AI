@@ -118,7 +118,7 @@ jobs:
             echo
             echo "- Read the current new-grad listings and kept the JobLens target roles."
             echo "- Took each description from its board's API where the board publishes one."
-            echo "- Dropped postings whose description could not be read, rather than keeping the index summary in its place."
+            echo "- Left postings whose description could not be read out of the ranked dataset. JobLens lists them separately, without a score."
             echo
             cat /tmp/early-career-fetch-summary.md
             echo

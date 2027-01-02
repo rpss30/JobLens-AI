@@ -26,6 +26,13 @@ from src.ingestion.pipeline_runs import (
     write_run_summary,
 )
 from src.processing.job_processor import categorize_role, extract_skills, normalize_text
+from src.skill_extraction.fine_tuned_extractor import (
+    FINE_TUNED_MODEL,
+    FineTunedExtractionError,
+    extract_skills_with_fine_tuned_model,
+)
+from src.skill_extraction.fine_tuned_prompt import FINE_TUNED_PROMPT_VERSION
+from src.skill_extraction.normalizer import normalize_skill_list
 
 
 DEFAULT_INPUT_PATH = ROOT_DIR / "data" / "raw" / "simplify_new_grad_jobs.csv"
@@ -36,6 +43,8 @@ SKILL_EXTRACTION_PROVIDER = "deterministic_skill_dictionary"
 SKILL_EXTRACTION_MODEL = "deterministic-skill-dictionary"
 SKILL_EXTRACTION_PROMPT_VERSION = "deterministic-skill-dictionary-v1"
 GROQ_PROVIDER = "groq"
+FINE_TUNED_PROVIDER = "fine_tuned"
+MAX_COMBINED_SKILLS = 50
 LABEL_COLUMNS = (
     "extracted_skills",
     "skills_text",
@@ -61,26 +70,67 @@ def metadata_text(value: object, *, default: str = "") -> str:
     return text if text else default
 
 
-def reusable_groq_label(
+def reusable_label(
     existing_row: dict[str, object] | None,
     clean_description: str,
 ) -> dict[str, object]:
-    """Return the previous Groq label if it was read from this same text.
+    """Return the previous label if a model read it from this same text.
 
-    Only Groq labels are carried over, because they cost quota. Dictionary
-    labels are free to recompute, and recomputing them picks up any change to
-    the dictionary.
+    Groq labels cost quota and the fine-tuned model's cost time, so both are
+    carried over. Dictionary labels are free to recompute, and recomputing them
+    picks up any change to the dictionary.
     """
     if existing_row is None:
         return {}
 
-    if metadata_text(existing_row.get("skill_extraction_provider")) != GROQ_PROVIDER:
+    provider = metadata_text(existing_row.get("skill_extraction_provider"))
+    model = metadata_text(existing_row.get("skill_extraction_model"))
+
+    if provider != GROQ_PROVIDER and (provider, model) != (
+        FINE_TUNED_PROVIDER,
+        FINE_TUNED_MODEL,
+    ):
         return {}
 
     if metadata_text(existing_row.get("clean_description")) != clean_description:
         return {}
 
     return {column: existing_row.get(column, "") for column in LABEL_COLUMNS}
+
+
+def fine_tuned_label(
+    title: str,
+    description: str,
+    *,
+    dictionary_skills: list[str],
+    server_url: str,
+) -> dict[str, object]:
+    """Return the model's skills joined with the dictionary's.
+
+    Each finds skills the other misses. If the model fails, only the error is
+    returned, which leaves the dictionary's label in place.
+    """
+    try:
+        model_skills = extract_skills_with_fine_tuned_model(
+            title, description, server_url=server_url
+        )
+    except FineTunedExtractionError as error:
+        print(f"    fine-tuned model failed, kept the dictionary: {error}")
+        return {"skill_extraction_error": str(error)}
+
+    skills = normalize_skill_list(
+        [*model_skills, *dictionary_skills], max_skills=MAX_COMBINED_SKILLS
+    )
+
+    return {
+        "extracted_skills": skills,
+        "skills_text": ", ".join(skills),
+        "skill_extraction_provider": FINE_TUNED_PROVIDER,
+        "skill_extraction_model": FINE_TUNED_MODEL,
+        "skill_extraction_prompt_version": FINE_TUNED_PROMPT_VERSION,
+        # Unlike Groq, this model was never taught to say how sure it is.
+        "skill_extraction_confidence": None,
+    }
 
 
 def build_processed_row(
@@ -91,6 +141,7 @@ def build_processed_row(
     min_hydrated_chars: int = 500,
     timeout_seconds: int = 5,
     require_hydrated_description: bool = True,
+    fine_tuned_server_url: str | None = None,
 ) -> dict[str, object] | None:
     """Return a processed early-career job row, or None to drop the posting.
 
@@ -127,6 +178,15 @@ def build_processed_row(
     clean_title = normalize_text(title)
     clean_description = normalize_text(description)
     skills = extract_skills(description)
+    better_label = reusable_label(existing_row, clean_description)
+
+    if not better_label and fine_tuned_server_url:
+        better_label = fine_tuned_label(
+            title,
+            description,
+            dictionary_skills=skills,
+            server_url=fine_tuned_server_url,
+        )
 
     return {
         **job,
@@ -146,7 +206,7 @@ def build_processed_row(
         "description_hydration_status_code": hydration_status_code,
         "description_hydration_error": hydration_error,
         # Last, so a label worth keeping replaces the dictionary's above.
-        **reusable_groq_label(existing_row, clean_description),
+        **better_label,
     }
 
 
@@ -160,6 +220,7 @@ def process_early_career_jobs(
     delay_seconds: float = 0.0,
     checkpoint_path: Path | None = None,
     require_hydrated_description: bool = True,
+    fine_tuned_server_url: str | None = None,
 ) -> tuple[list[dict[str, object]], int]:
     """Process postings, returning the rows kept and how many were dropped."""
     existing_rows = existing_rows or {}
@@ -175,6 +236,7 @@ def process_early_career_jobs(
             min_hydrated_chars=min_hydrated_chars,
             timeout_seconds=timeout_seconds,
             require_hydrated_description=require_hydrated_description,
+            fine_tuned_server_url=fine_tuned_server_url,
         )
 
         if row is None:
@@ -226,6 +288,9 @@ def build_snapshot_run_summary(
         processed_job_count=len(processed_rows),
         errors=validation_errors,
         metadata={
+            "label_counts": dict(
+                Counter(row["skill_extraction_provider"] for row in processed_rows)
+            ),
             "output_path": str(output_path),
             "hydration_provider_counts": dict(hydration_counts),
             "skill_covered_count": skill_covered_count,
@@ -246,6 +311,7 @@ def main(
     timeout_seconds: int = 5,
     delay_seconds: float = 0.0,
     require_hydrated_description: bool = True,
+    fine_tuned_server_url: str | None = None,
 ) -> None:
     started_at = current_utc_time()
     raw_jobs_df = pd.read_csv(input_path)
@@ -262,6 +328,7 @@ def main(
         delay_seconds=delay_seconds,
         checkpoint_path=output_path,
         require_hydrated_description=require_hydrated_description,
+        fine_tuned_server_url=fine_tuned_server_url,
     )
     validation_errors = validate_job_records(processed_rows)
     summary = build_snapshot_run_summary(
@@ -332,6 +399,13 @@ if __name__ == "__main__":
     )
     parser.add_argument("--timeout-seconds", type=int, default=5)
     parser.add_argument("--delay-seconds", type=float, default=0.0)
+    parser.add_argument(
+        "--fine-tuned-server-url",
+        help=(
+            "Where llama-server is running the fine-tuned model. Without it, "
+            "postings Groq has not labelled get the dictionary alone."
+        ),
+    )
     arguments = parser.parse_args()
 
     main(
@@ -344,4 +418,5 @@ if __name__ == "__main__":
         timeout_seconds=arguments.timeout_seconds,
         delay_seconds=arguments.delay_seconds,
         require_hydrated_description=not arguments.keep_unhydrated,
+        fine_tuned_server_url=arguments.fine_tuned_server_url,
     )

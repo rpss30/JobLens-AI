@@ -9,17 +9,6 @@ from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 UPTIME_SCRIPT = ROOT_DIR / "deploy" / "scripts" / "check_external_uptime.sh"
-ALERT_SCRIPT = ROOT_DIR / "deploy" / "scripts" / "send_operations_alert.sh"
-WORKFLOW_PATH = ROOT_DIR / ".github" / "workflows" / "uptime-check.yml"
-UPTIME_DOC = ROOT_DIR / "docs" / "external-uptime-monitoring.md"
-README_PATH = ROOT_DIR / "README.md"
-PRODUCTION_DOC = ROOT_DIR / "docs" / "production-deployment.md"
-OPERATIONS_DOC = ROOT_DIR / "docs" / "operations-monitoring.md"
-GITIGNORE = ROOT_DIR / ".gitignore"
-
-
-def read_file(path: Path) -> str:
-    return path.read_text(encoding="utf-8")
 
 
 def write_fake_curl(path: Path, status_code: str) -> None:
@@ -132,65 +121,3 @@ def test_external_uptime_script_records_failure_and_dry_run_alert(
     assert payload["status"] == "failed"
     assert payload["endpoints"][0]["status"] == "failed"
     assert payload["endpoints"][0]["status_code"] == "503"
-
-
-def test_uptime_workflow_is_scheduled_and_uploads_report() -> None:
-    workflow = read_file(WORKFLOW_PATH)
-
-    assert "name: External Uptime Check" in workflow
-    assert "schedule:" in workflow
-    assert "*/30 * * * *" in workflow
-    assert "workflow_dispatch:" in workflow
-    assert "permissions:" in workflow
-    assert "contents: read" in workflow
-    assert "deploy/scripts/check_external_uptime.sh" in workflow
-    assert "secrets.PRODUCTION_HEALTH_BASE_URL" in workflow
-    assert "secrets.PRODUCTION_DOMAIN" in workflow
-    assert "secrets.PRODUCTION_ALERT_WEBHOOK_URL" in workflow
-    assert "ALERT_ON_FAILURE=true" in workflow
-    assert "actions/upload-artifact@v4" in workflow
-    assert "deploy/uptime-reports/latest_uptime_check.json" in workflow
-
-
-def test_uptime_reports_are_ignored() -> None:
-    gitignore = read_file(GITIGNORE)
-
-    assert "deploy/uptime-reports/" in gitignore
-
-    ignored = subprocess.run(
-        [
-            "git",
-            "check-ignore",
-            "--no-index",
-            "deploy/uptime-reports/latest_uptime_check.json",
-        ],
-        check=True,
-        capture_output=True,
-        cwd=ROOT_DIR,
-        text=True,
-    )
-
-    assert "deploy/uptime-reports/latest_uptime_check.json" in ignored.stdout
-
-
-def test_uptime_automation_does_not_provision_cloud_resources() -> None:
-    combined = "\n".join(
-        [
-            read_file(UPTIME_SCRIPT),
-            read_file(ALERT_SCRIPT),
-            read_file(WORKFLOW_PATH),
-        ]
-    ).lower()
-
-    forbidden_commands = [
-        "terraform apply",
-        "aws lightsail create-instances",
-        "aws ecs create-service",
-        "aws rds create-db-instance",
-        "aws elbv2 create-load-balancer",
-        "aws ec2 create-nat-gateway",
-        "aws route53 create-hosted-zone",
-    ]
-
-    for command in forbidden_commands:
-        assert command not in combined

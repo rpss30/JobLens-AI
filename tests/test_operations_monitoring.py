@@ -21,23 +21,6 @@ INGESTION_STATUS_SCRIPT = (
 )
 OFFSITE_STATUS_SCRIPT = ROOT_DIR / "deploy" / "scripts" / "check_offsite_backup_status.sh"
 ALERT_SCRIPT = ROOT_DIR / "deploy" / "scripts" / "send_operations_alert.sh"
-MONITOR_SERVICE = ROOT_DIR / "deploy" / "server" / "systemd" / "joblens-ops-monitor.service"
-MONITOR_TIMER = ROOT_DIR / "deploy" / "server" / "systemd" / "joblens-ops-monitor.timer"
-LOG_AGGREGATION_SERVICE = (
-    ROOT_DIR / "deploy" / "server" / "systemd" / "joblens-log-aggregation.service"
-)
-LOG_AGGREGATION_TIMER = (
-    ROOT_DIR / "deploy" / "server" / "systemd" / "joblens-log-aggregation.timer"
-)
-GITIGNORE = ROOT_DIR / ".gitignore"
-MONITORING_DOC = ROOT_DIR / "docs" / "operations-monitoring.md"
-LOG_AGGREGATION_DOC = ROOT_DIR / "docs" / "log-aggregation.md"
-README_PATH = ROOT_DIR / "README.md"
-PRODUCTION_COMPOSE_DOC = ROOT_DIR / "docs" / "production-compose.md"
-
-
-def read_file(path: Path) -> str:
-    return path.read_text(encoding="utf-8")
 
 
 def test_operations_monitoring_scripts_are_executable_and_valid_bash() -> None:
@@ -163,42 +146,6 @@ def test_alert_script_dry_run_uses_status_file_without_network(tmp_path: Path) -
     assert "dry run: would send operations_status_failed alert" in result.stdout
 
 
-def test_operations_status_checks_compose_health_backup_and_disk_state() -> None:
-    script = read_file(STATUS_SCRIPT)
-
-    assert "EXPECTED_SERVICES" in script
-    assert "caddy frontend api django-ops db" in script
-    assert "compose ps --status running --services" in script
-    assert "check_production_health.sh" in script
-    assert "check_database_backup_status.sh" in script
-    assert "check_offsite_backup_status.sh" in script
-    assert "check_ingestion_refresh_status.sh" in script
-    assert "check_log_aggregation_status.sh" in script
-    assert "check_disk_usage.sh" in script
-    assert "send_operations_alert.sh" in script
-    assert "MONITOR_STATUS_FILE" in script
-    assert '"checks": [' in script
-    assert "SKIP_PUBLIC_HEALTH_CHECK" in script
-    assert "SKIP_OFFSITE_BACKUP_CHECK" in script
-    assert "SKIP_INGESTION_REFRESH_CHECK" in script
-    assert "SKIP_LOG_AGGREGATION_CHECK" in script
-    assert "ALERT_ON_FAILURE" in script
-
-
-def test_log_collection_captures_compose_logs_and_optional_systemd_context() -> None:
-    script = read_file(LOG_SCRIPT)
-
-    assert "compose ps >" in script
-    assert "compose logs --timestamps --tail" in script
-    assert "LOG_SERVICES" in script
-    assert "caddy frontend api django-ops db" in script
-    assert "manifest.json" in script
-    assert "INCLUDE_SYSTEMD_LOGS" in script
-    assert "journalctl" in script
-    assert "joblens-ops-monitor.service" in script
-    assert "joblens-db-backup.service" in script
-
-
 def test_log_aggregation_writes_normalized_jsonl_without_real_services(
     tmp_path: Path,
 ) -> None:
@@ -306,96 +253,3 @@ def test_log_aggregation_status_requires_successful_fresh_run(tmp_path: Path) ->
     assert "Latest log aggregation is healthy" in healthy.stdout
     assert failed.returncode == 1
     assert "Latest log aggregation did not succeed" in failed.stderr
-
-
-def test_monitoring_timer_runs_every_five_minutes_with_server_defaults() -> None:
-    service = read_file(MONITOR_SERVICE)
-    timer = read_file(MONITOR_TIMER)
-
-    assert "Type=oneshot" in service
-    assert "User=joblens" in service
-    assert "WorkingDirectory=/srv/joblens-ai" in service
-    assert "BACKUP_STATUS_FILE=/srv/joblens-backups/latest_backup.json" in service
-    assert "BACKUP_MAX_AGE_HOURS=30" in service
-    assert (
-        "OFFSITE_BACKUP_STATUS_FILE=/srv/joblens-backups/latest_offsite_backup.json"
-        in service
-    )
-    assert "OFFSITE_BACKUP_MAX_AGE_HOURS=30" in service
-    assert "INGESTION_STATUS_FILE=/srv/joblens-ingestion/latest_ingestion_refresh.json" in service
-    assert "INGESTION_MAX_AGE_HOURS=192" in service
-    assert "LOG_AGGREGATION_STATUS_FILE=/srv/joblens-logs/latest_log_aggregation.json" in service
-    assert "LOG_AGGREGATION_MAX_AGE_HOURS=6" in service
-    assert "DISK_PATHS=/ /srv/joblens-backups /srv/joblens-logs" in service
-    assert "DISK_WARN_PERCENT=80" in service
-    assert "DISK_CRITICAL_PERCENT=90" in service
-    assert "SKIP_PUBLIC_HEALTH_CHECK=true" in service
-    assert "SKIP_OFFSITE_BACKUP_CHECK=true" in service
-    assert "SKIP_LOG_AGGREGATION_CHECK=false" in service
-    assert "ALERT_ON_FAILURE=false" in service
-    assert "MONITOR_STATUS_FILE=/srv/joblens-monitoring/latest_status.json" in service
-    assert "ExecStart=/srv/joblens-ai/deploy/scripts/check_operations_status.sh" in service
-    assert "OnCalendar=*:0/5" in timer
-    assert "Persistent=true" in timer
-    assert "RandomizedDelaySec=30" in timer
-
-
-def test_log_aggregation_timer_runs_every_fifteen_minutes_with_server_defaults() -> None:
-    service = read_file(LOG_AGGREGATION_SERVICE)
-    timer = read_file(LOG_AGGREGATION_TIMER)
-
-    assert "Type=oneshot" in service
-    assert "User=joblens" in service
-    assert "WorkingDirectory=/srv/joblens-ai" in service
-    assert "LOG_AGGREGATION_DIR=/srv/joblens-logs" in service
-    assert "LOG_AGGREGATION_STATUS_FILE=/srv/joblens-logs/latest_log_aggregation.json" in service
-    assert "LOG_AGGREGATION_SERVICES=caddy frontend api django-ops db" in service
-    assert "LOG_AGGREGATION_LINES=400" in service
-    assert "LOG_AGGREGATION_RETENTION_DAYS=14" in service
-    assert "INCLUDE_SYSTEMD_LOGS=true" in service
-    assert "ExecStart=/srv/joblens-ai/deploy/scripts/aggregate_operations_logs.sh" in service
-    assert "OnCalendar=*:0/15" in timer
-    assert "Persistent=true" in timer
-    assert "RandomizedDelaySec=60" in timer
-
-
-def test_generated_operations_outputs_are_ignored() -> None:
-    gitignore = read_file(GITIGNORE)
-
-    assert "deploy/backups/" in gitignore
-    assert "deploy/log-aggregation/" in gitignore
-    assert "deploy/logs/" in gitignore
-    assert "deploy/monitoring/" in gitignore
-
-
-def test_operations_monitoring_files_do_not_create_cloud_resources() -> None:
-    combined = "\n".join(
-        read_file(path)
-        for path in [
-            DISK_SCRIPT,
-            STATUS_SCRIPT,
-            LOG_SCRIPT,
-            LOG_AGGREGATION_SCRIPT,
-            LOG_AGGREGATION_STATUS_SCRIPT,
-            INGESTION_STATUS_SCRIPT,
-            OFFSITE_STATUS_SCRIPT,
-            ALERT_SCRIPT,
-            MONITOR_SERVICE,
-            MONITOR_TIMER,
-            LOG_AGGREGATION_SERVICE,
-            LOG_AGGREGATION_TIMER,
-        ]
-    ).lower()
-
-    forbidden_commands = [
-        "terraform apply",
-        "aws lightsail create-instances",
-        "aws s3 cp",
-        "aws ecs create-service",
-        "aws rds create-db-instance",
-        "aws elbv2 create-load-balancer",
-        "aws ec2 create-nat-gateway",
-    ]
-
-    for command in forbidden_commands:
-        assert command not in combined

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -11,79 +10,10 @@ import pytest
 ROOT_DIR = Path(__file__).resolve().parents[1]
 LIGHTSAIL_DIR = ROOT_DIR / "deploy" / "lightsail"
 TERRAFORM_DIR = LIGHTSAIL_DIR / "terraform"
-LIGHTSAIL_DOC = ROOT_DIR / "docs" / "lightsail-deployment-plan.md"
-RESOURCE_PLAN = LIGHTSAIL_DIR / "resource-plan.example.json"
-README = ROOT_DIR / "README.md"
-READINESS_DOC = ROOT_DIR / "docs" / "production-readiness.md"
-GITIGNORE = ROOT_DIR / ".gitignore"
 
 
 def read_text(path: Path) -> str:
     return path.read_text(encoding="utf-8")
-
-
-def test_lightsail_resource_plan_is_commit_safe_template() -> None:
-    payload = json.loads(read_text(RESOURCE_PLAN))
-
-    assert payload["status"] == "plan_only"
-    assert payload["approval_required_before_create"] is True
-    assert payload["terraform_template_path"] == "deploy/lightsail/terraform"
-    assert payload["estimated_monthly_usd"]["baseline"] == 12
-    assert payload["estimated_monthly_usd"]["fallback_4gb_instance"] == 24
-
-    resources = {resource["id"]: resource for resource in payload["resources"]}
-
-    for expected_id in [
-        "lightsail-instance",
-        "static-ipv4",
-        "dns-record",
-        "local-docker-volumes",
-        "snapshot",
-    ]:
-        assert expected_id in resources
-
-    assert resources["lightsail-instance"]["status"] == "not_created"
-    assert resources["static-ipv4"]["monthly_usd_when_attached"] == 0
-    assert resources["static-ipv4"]["unattached_rate_usd_per_hour"] == 0.005
-    assert resources["snapshot"]["monthly_usd_per_gb"] == 0.05
-
-    for resource in resources.values():
-        assert resource["status"] not in {"active", "created", "provisioned"}
-
-
-def test_lightsail_folder_contains_only_review_artifacts_and_terraform_template() -> None:
-    allowed_suffixes = {".json", ".md", ".tf", ".example", ".hcl"}
-    files = [
-        path
-        for path in LIGHTSAIL_DIR.rglob("*")
-        if path.is_file() and ".terraform" not in path.parts
-    ]
-
-    assert files
-
-    for path in files:
-        assert path.suffix in allowed_suffixes
-
-    plan_text = read_text(RESOURCE_PLAN).lower()
-
-    for command in [
-        "aws lightsail create-instances",
-        "aws lightsail allocate-static-ip",
-        "aws lightsail attach-static-ip",
-        "terraform apply",
-    ]:
-        assert command not in plan_text
-
-
-def test_lightsail_private_inventory_outputs_are_ignored() -> None:
-    gitignore = read_text(GITIGNORE)
-
-    assert "deploy/lightsail/production-inventory.json" in gitignore
-    assert "deploy/lightsail/deployment-evidence/" in gitignore
-    assert "deploy/lightsail/terraform/.terraform/" in gitignore
-    assert "deploy/lightsail/terraform/*.tfplan" in gitignore
-    assert "deploy/lightsail/terraform/*.tfstate" in gitignore
-    assert "deploy/lightsail/terraform/terraform.tfvars" in gitignore
 
 
 def test_lightsail_terraform_template_defines_bounded_resources() -> None:

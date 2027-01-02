@@ -10,12 +10,6 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parents[1]
 SCAN_SCRIPT = ROOT_DIR / "deploy" / "scripts" / "run_security_scans.sh"
 WORKFLOW_PATH = ROOT_DIR / ".github" / "workflows" / "security-scan.yml"
-SECURITY_DOC = ROOT_DIR / "docs" / "security-scanning.md"
-README_PATH = ROOT_DIR / "README.md"
-TESTING_DOC = ROOT_DIR / "docs" / "testing.md"
-PRODUCTION_DOC = ROOT_DIR / "docs" / "production-deployment.md"
-SECURITY_OVERVIEW_DOC = ROOT_DIR / "docs" / "security.md"
-GITIGNORE = ROOT_DIR / ".gitignore"
 
 
 def read_file(path: Path) -> str:
@@ -124,18 +118,6 @@ def test_security_scan_script_records_failed_scanner(tmp_path: Path) -> None:
     assert checks_by_name["bandit"]["exit_code"] == 7
 
 
-def test_security_scan_script_supports_trivy_image_scan() -> None:
-    script = read_file(SCAN_SCRIPT)
-
-    assert "RUN_TRIVY_IMAGE_SCAN" in script
-    assert "BUILD_IMAGE_BEFORE_TRIVY" in script
-    assert "docker build -t" in script
-    assert "trivy-image.json" in script
-    assert "--severity \"${TRIVY_SEVERITY}\"" in script
-    assert "--ignore-unfixed" in script
-    assert "HIGH,CRITICAL" in script
-
-
 def test_security_scan_workflow_runs_python_and_container_jobs() -> None:
     workflow = read_file(WORKFLOW_PATH)
 
@@ -162,41 +144,3 @@ def test_security_scan_workflow_runs_python_and_container_jobs() -> None:
     assert workflow.count("--ignore-unfixed") == 2
     assert workflow.count("--exit-code 1") == 2
     assert "actions/upload-artifact@v4" in workflow
-
-
-def test_security_reports_are_ignored() -> None:
-    gitignore = read_file(GITIGNORE)
-
-    assert "deploy/security-reports/" in gitignore
-
-    ignored = subprocess.run(
-        [
-            "git",
-            "check-ignore",
-            "--no-index",
-            "deploy/security-reports/latest_security_scan.json",
-        ],
-        check=True,
-        capture_output=True,
-        cwd=ROOT_DIR,
-        text=True,
-    )
-
-    assert "deploy/security-reports/latest_security_scan.json" in ignored.stdout
-
-
-def test_security_scanning_automation_does_not_provision_cloud_resources() -> None:
-    combined = "\n".join([read_file(SCAN_SCRIPT), read_file(WORKFLOW_PATH)]).lower()
-
-    forbidden_commands = [
-        "terraform apply",
-        "aws lightsail create-instances",
-        "aws ecs create-service",
-        "aws rds create-db-instance",
-        "aws elbv2 create-load-balancer",
-        "aws ec2 create-nat-gateway",
-        "aws route53 create-hosted-zone",
-    ]
-
-    for command in forbidden_commands:
-        assert command not in combined

@@ -13,7 +13,7 @@ a resume matches — returning per-skill evidence for every match and every gap.
 ## Architecture
 
 ```
-ATS boards           22 employers across Greenhouse, Lever and Ashby
+ATS boards           37 employers across Greenhouse, Lever and Ashby
     │
     ▼
 Ingestion            per-provider normalizers, 3-tier deduplication
